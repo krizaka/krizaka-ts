@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@likec4/language-services": "1.60.0",
-    "fast-xml-parser": "5.12.0",
+    "fast-xml-parser": "5.12.1",
     "smol-toml": "1.9.1",
     "yaml": "2.8.3"
   },
