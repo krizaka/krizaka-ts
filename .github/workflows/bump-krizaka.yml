@@ -22,7 +22,7 @@ jobs:
     # The called job reads the repository (contents: read); a caller job that grants less is a startup_failure with 0 jobs (krizaka-internal#3342).
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@aec107e81062d28628522d061121168d5c0f2c5f # main
+    uses: krizaka/.github/.github/workflows/bump-krizaka.yml@b3764e49031cb4cb4c29987f62efc20ae358cbcd # main
     with:
       packages: ${{ github.event.client_payload.packages && toJSON(github.event.client_payload.packages) || inputs.packages }}
       dry-run: ${{ inputs.dry-run == true }}
