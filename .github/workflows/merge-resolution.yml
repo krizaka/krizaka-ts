@@ -11,6 +11,6 @@ permissions: {}
 jobs:
   guard:
     name: Merge resolution
-    uses: krizaka/.github/.github/workflows/merge-resolution.yml@b3764e49031cb4cb4c29987f62efc20ae358cbcd # main
+    uses: krizaka/.github/.github/workflows/merge-resolution.yml@72cd08367d845b77043d421a410ea6231f7e0084 # main
     permissions:
       contents: read
