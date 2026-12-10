@@ -1,3 +1,5 @@
+import { localDay } from "@krizaka/intl/date";
+
 import { isBot } from "./bots";
 import { normalisePath } from "./path";
 import { referrerDomain } from "./referrer";
@@ -18,6 +20,8 @@ export interface VisitInput {
 }
 
 export interface RecordOptions {
+  /** The IANA zone whose calendar day keys the visit (e.g. `America/Toronto`); the caller owns it, the package holds none. */
+  timeZone: string;
   /** The site's own hosts: a referrer from them is no source. */
   ownHosts?: readonly string[];
   dailyRowCap?: number;
@@ -26,14 +30,19 @@ export interface RecordOptions {
 }
 
 /** The row a request counts for, or `null` when it counts for nothing (a bot, a non-page). Pure. */
-export function visitRowOf(input: VisitInput, now: Date, ownHosts: readonly string[] = []): VisitRow | null {
+export function visitRowOf(
+  input: VisitInput,
+  now: Date,
+  timeZone: string,
+  ownHosts: readonly string[] = [],
+): VisitRow | null {
   if (isBot(input.userAgent)) return null;
   const page = normalisePath(input.path);
   if (page === null) return null;
   return {
     site: input.site,
     page,
-    day: now.toISOString().slice(0, 10),
+    day: localDay(now, timeZone),
     referrerDomain: referrerDomain(input.referer, ownHosts),
     utmSource: utmValue(input.utmSource),
     utmCampaign: utmValue(input.utmCampaign),
@@ -48,10 +57,10 @@ export async function recordVisit(
   store: VisitStore,
   input: VisitInput,
   now: Date,
-  options: RecordOptions = {},
+  options: RecordOptions,
 ): Promise<boolean> {
   try {
-    const row = visitRowOf(input, now, options.ownHosts);
+    const row = visitRowOf(input, now, options.timeZone, options.ownHosts);
     return row ? await store.count(row, options.dailyRowCap ?? DEFAULT_DAILY_ROW_CAP) : false;
   } catch (error) {
     options.onError?.(error);

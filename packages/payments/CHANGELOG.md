@@ -1,5 +1,11 @@
 # @krizaka/payments
 
+## 0.8.0
+
+### Minor Changes
+
+- c2f1f98: `ensureCatalogue` finds a product by `metadata.product` and `metadata.kind` (new optional `CataloguePlan.kind`, default the lookup key), sets its name from the catalogue and reuses it when a lookup key moves, instead of creating a product per key.
+
 ## 0.7.3
 
 ### Patch Changes

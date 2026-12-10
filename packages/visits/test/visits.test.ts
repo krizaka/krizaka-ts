@@ -102,9 +102,15 @@ describe("isBot", () => {
 });
 
 describe("visitRowOf", () => {
-  it("builds the row from the UTC day", () => {
+  it("keys_the_day_in_the_given_zone", () => {
+    const monday = new Date("2026-11-16T02:30:00Z");
+    const input = { site: "www", path: "/", userAgent: CHROME };
+    expect(visitRowOf(input, monday, "America/Toronto")?.day).toBe("2026-11-15");
+    expect(visitRowOf(input, monday, "UTC")?.day).toBe("2026-11-16");
+  });
+  it("builds the row from the day of the zone", () => {
     expect(
-      visitRowOf({ site: "www", path: "/fr?a=1", referer: "https://duckduckgo.com/", userAgent: CHROME }, NOW),
+      visitRowOf({ site: "www", path: "/fr?a=1", referer: "https://duckduckgo.com/", userAgent: CHROME }, NOW, "UTC"),
     ).toEqual({
       site: "www",
       page: "/fr",
@@ -118,26 +124,28 @@ describe("visitRowOf", () => {
     const row = visitRowOf(
       { site: "www", path: "/fr", userAgent: CHROME, utmSource: "LinkedIn", utmCampaign: "Post_2026-11.Launch" },
       NOW,
+      "UTC",
     )!;
     expect(row.utmSource).toBe("linkedin");
     expect(row.utmCampaign).toBe("post_2026-11.launch");
   });
   it("two campaigns are two keys", () => {
-    const a = visitRowOf({ site: "www", path: "/", userAgent: CHROME, utmCampaign: "a" }, NOW)!;
-    const b = visitRowOf({ site: "www", path: "/", userAgent: CHROME, utmCampaign: "b" }, NOW)!;
+    const a = visitRowOf({ site: "www", path: "/", userAgent: CHROME, utmCampaign: "a" }, NOW, "UTC")!;
+    const b = visitRowOf({ site: "www", path: "/", userAgent: CHROME, utmCampaign: "b" }, NOW, "UTC")!;
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
   });
   it("stores nothing personal: the row has exactly six keys, none holding the agent, the query or the full referrer", () => {
     const row = visitRowOf(
       { site: "www", path: "/fr?token=SECRET", referer: "https://x.com/u/secret?q=1", userAgent: CHROME },
       NOW,
+      "UTC",
     )!;
     expect(Object.keys(row).sort()).toEqual(["day", "page", "referrerDomain", "site", "utmCampaign", "utmSource"]);
     expect(JSON.stringify(row)).not.toMatch(/SECRET|Mozilla|secret|q=1/);
   });
   it("is null for a bot or a non-page", () => {
-    expect(visitRowOf({ site: "www", path: "/", userAgent: "Googlebot" }, NOW)).toBeNull();
-    expect(visitRowOf({ site: "www", path: "/api/x", userAgent: CHROME }, NOW)).toBeNull();
+    expect(visitRowOf({ site: "www", path: "/", userAgent: "Googlebot" }, NOW, "UTC")).toBeNull();
+    expect(visitRowOf({ site: "www", path: "/api/x", userAgent: CHROME }, NOW, "UTC")).toBeNull();
   });
 });
 
@@ -159,21 +167,23 @@ describe("recordVisit", () => {
   it("counts a visit and increments the same key", async () => {
     const { keys, store } = memory();
     const input = { site: "www", path: "/fr", userAgent: CHROME };
-    expect(await recordVisit(store, input, NOW)).toBe(true);
-    await recordVisit(store, input, NOW);
+    expect(await recordVisit(store, input, NOW, { timeZone: "UTC" })).toBe(true);
+    await recordVisit(store, input, NOW, { timeZone: "UTC" });
     expect([...keys.values()]).toEqual([2]);
   });
 
   it("counts nothing for a bot", async () => {
     const { keys, store } = memory();
-    expect(await recordVisit(store, { site: "www", path: "/", userAgent: "ClaudeBot" }, NOW)).toBe(false);
+    expect(await recordVisit(store, { site: "www", path: "/", userAgent: "ClaudeBot" }, NOW, { timeZone: "UTC" })).toBe(
+      false,
+    );
     expect(keys.size).toBe(0);
   });
 
   it("holds the daily cap: new keys are dropped past it, known keys still count", async () => {
     const { keys, store } = memory();
     const visit = (page: string) =>
-      recordVisit(store, { site: "www", path: page, userAgent: CHROME }, NOW, { dailyRowCap: 3 });
+      recordVisit(store, { site: "www", path: page, userAgent: CHROME }, NOW, { timeZone: "UTC", dailyRowCap: 3 });
     expect(await visit("/a")).toBe(true);
     expect(await visit("/b")).toBe(true);
     expect(await visit("/c")).toBe(true);
@@ -186,7 +196,10 @@ describe("recordVisit", () => {
     const failing: VisitStore = { count: () => Promise.reject(new Error("db down")) };
     const seen: unknown[] = [];
     await expect(
-      recordVisit(failing, { site: "www", path: "/", userAgent: CHROME }, NOW, { onError: (e) => seen.push(e) }),
+      recordVisit(failing, { site: "www", path: "/", userAgent: CHROME }, NOW, {
+        timeZone: "UTC",
+        onError: (e) => seen.push(e),
+      }),
     ).resolves.toBe(false);
     expect(seen).toHaveLength(1);
   });
@@ -197,6 +210,7 @@ describe("recordVisit", () => {
       { count: async (_r, c) => ((cap = c), true) },
       { site: "www", path: "/", userAgent: CHROME },
       NOW,
+      { timeZone: "UTC" },
     );
     expect(cap).toBe(DEFAULT_DAILY_ROW_CAP);
   });

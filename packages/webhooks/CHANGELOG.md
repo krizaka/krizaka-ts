@@ -1,5 +1,12 @@
 # @krizaka/webhooks
 
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [c2f1f98]
+  - @krizaka/payments@0.8.0
+
 ## 0.3.5
 
 ### Patch Changes
