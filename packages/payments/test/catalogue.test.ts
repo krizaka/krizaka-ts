@@ -232,7 +232,7 @@ describe("a product is found by what it sells, not by its lookup key", () => {
     ],
   };
   const stale = {
-    prod_doc: { name: "Yomizaka document", metadata: { product: "demo", kind: "document" } },
+    prod_doc: { name: "Old brand document", metadata: { product: "demo", kind: "document" } },
     prod_other: { name: "Other", metadata: { product: "someone-else", kind: "document" } },
   };
   it("renames the product and prices the moved key on it: one product update, no product created", async () => {
