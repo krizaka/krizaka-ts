@@ -1,5 +1,11 @@
 # @krizaka/visits
 
+## 0.3.0
+
+### Minor Changes
+
+- 3464f10: A visit's day is the calendar day in a time zone the caller passes (`visitRowOf(input, now, timeZone, ownHosts)`, `RecordOptions.timeZone`), through `localDay` of `@krizaka/intl`, no longer the UTC day.
+
 ## 0.2.0
 
 ### Minor Changes
