@@ -17,6 +17,10 @@ const catalogue: Catalogue = {
   ],
   portal: { headline: "Manage your subscription", cancel: "at_period_end" },
 };
+const namedProducts = () => ({
+  prod_x: { name: "Demo monthly", metadata: { product: "demo", kind: "demo_monthly" } },
+  prod_once: { name: "Demo once", metadata: { product: "demo", kind: "demo_once" } },
+});
 type Req = { method: string; path: string; params: Record<string, unknown> };
 
 /** A fake processor: what exists is data; every call is recorded. */
@@ -130,10 +134,7 @@ describe("the catalogue is data, created once", () => {
     const { call, log } = processor({
       prices: ["demo_monthly", "demo_once"],
       portal: true,
-      products: {
-        prod_x: { name: "Demo monthly", metadata: { product: "demo", kind: "demo_monthly" } },
-        prod_once: { name: "Demo once", metadata: { product: "demo", kind: "demo_once" } },
-      },
+      products: namedProducts(),
     });
     const out = await ensureCatalogue(call, catalogue, { mode: "test" });
     expect(out.prices.every((p) => p.status === "exists")).toBe(true);
@@ -206,10 +207,7 @@ describe("a price is immutable at the processor", () => {
     const { call, log } = processor({
       prices: ["demo_monthly", "demo_once"],
       priceAmounts: { demo_monthly: 2900 },
-      products: {
-        prod_x: { name: "Demo monthly", metadata: { product: "demo", kind: "demo_monthly" } },
-        prod_once: { name: "Demo once", metadata: { product: "demo", kind: "demo_once" } },
-      },
+      products: namedProducts(),
     });
     const out = await ensureCatalogue(call, catalogue, { mode: "test" });
     expect(out.prices).toEqual([
