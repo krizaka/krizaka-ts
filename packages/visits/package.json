@@ -49,6 +49,9 @@
   "engines": {
     "node": ">=22"
   },
+  "dependencies": {
+    "@krizaka/intl": "^0.4.1"
+  },
   "devDependencies": {
     "@krizaka/config": "workspace:^",
     "@krizaka/db": "workspace:^",

@@ -11,6 +11,7 @@ import { visitsSchema } from "@krizaka/visits/schema"; // emitMigration(visitsSc
 const store = dbVisitStore(query); // table visits.visit_counts (visitsSchema)
 // in a request hook; never awaited on the page's critical path, never throws:
 void recordVisit(store, { site: "www", path, referer, userAgent, utmSource, utmCampaign }, new Date(), {
+  timeZone: "America/Toronto", // the zone whose calendar day keys the visit
   ownHosts: ["krizaka.com"],
   onError: log,
 });
