@@ -3,6 +3,8 @@ import { rawCall } from "./http";
 /** One product and price a product sells, as data. Amounts are integer cents, tax exclusive (the processor adds the taxes). */
 export interface CataloguePlan {
   lookupKey: string;
+  /** The sold kind (`metadata.kind`): the product is found by it, so a moved lookup key keeps its product. Defaults to the lookup key. */
+  kind?: string;
   name: string;
   amount: number;
   currency: string;
@@ -64,26 +66,59 @@ type Registration = {
 
 type Options = { mode: "test" | "live"; owner?: boolean; webhookUrl?: string };
 
-/** One plan's price: left alone when it is there with the same amount, else made (a changed amount takes over the lookup key). */
+type Product = { id: string; name?: string; metadata?: Record<string, string> };
+
+/** The active products this catalogue made (`metadata.product`), read once per run. */
+async function listProducts(call: StripeCall, product: string): Promise<Product[]> {
+  const list = await call("GET", "/v1/products", { active: true, limit: 100 });
+  return (list.data as Product[]).filter((p) => p.metadata?.product === product);
+}
+
+/** Names and tags the product after the catalogue; writes only what differs, so a second run writes nothing. */
+async function syncProduct(call: StripeCall, found: Product, product: string, kind: string, name: string) {
+  const tagged = found.metadata?.product === product && found.metadata.kind === kind;
+  const update = {
+    ...(found.name === name ? {} : { name }),
+    ...(tagged ? {} : { metadata: { product, kind } }),
+  };
+  if (Object.keys(update).length > 0) await call("POST", `/v1/products/${found.id}`, update);
+}
+
+/**
+ * One plan's price: left alone when it is there with the same amount, else made (a changed amount takes over the lookup key).
+ * The product is the one of the same sold kind (`metadata.product` + `metadata.kind`), else the one of the current price, else a new one;
+ * its name always follows the catalogue.
+ */
 async function ensurePrice(
   call: StripeCall,
   product: string,
   plan: CataloguePlan,
+  products: Product[],
 ): Promise<SetupResult["prices"][number]> {
+  const kind = plan.kind ?? plan.lookupKey;
   const existing = await call("GET", "/v1/prices", { lookup_keys: [plan.lookupKey], active: true, limit: 1 });
   const current = existing.data[0];
+  const byKind = products.find((p) => p.metadata?.kind === kind);
+  const currentId = current ? String(current.product) : undefined;
+  const found =
+    byKind ??
+    (currentId
+      ? (products.find((p) => p.id === currentId) ?? (await call("GET", `/v1/products/${currentId}`)))
+      : undefined);
+  if (found) await syncProduct(call, found as Product, product, kind, plan.name);
   if (current?.unit_amount === plan.amount && current.currency === plan.currency)
     return { lookupKey: plan.lookupKey, status: "exists" };
   // A price is immutable at the processor: a new amount is a new price that TAKES OVER the lookup key. Subscriptions already sold keep the old price.
-  const productId = current
-    ? String(current.product)
-    : (
-        await call("POST", "/v1/products", {
-          name: plan.name,
-          ...(plan.taxCode ? { tax_code: plan.taxCode } : {}),
-          metadata: { product },
-        })
-      ).id;
+  const productId =
+    found?.id ??
+    (
+      await call("POST", "/v1/products", {
+        name: plan.name,
+        ...(plan.taxCode ? { tax_code: plan.taxCode } : {}),
+        metadata: { product, kind },
+      })
+    ).id;
+  if (!found) products.push({ id: productId, name: plan.name, metadata: { product, kind } });
   await call("POST", "/v1/prices", {
     product: productId,
     currency: plan.currency,
@@ -169,7 +204,8 @@ async function describeTax(call: StripeCall): Promise<string> {
 export async function ensureCatalogue(call: StripeCall, catalogue: Catalogue, options: Options): Promise<SetupResult> {
   if (options.mode === "live" && !options.owner) throw new Error("Live mode is the owner's: refusing");
   const prices: SetupResult["prices"] = [];
-  for (const plan of catalogue.plans) prices.push(await ensurePrice(call, catalogue.product, plan));
+  const products = await listProducts(call, catalogue.product);
+  for (const plan of catalogue.plans) prices.push(await ensurePrice(call, catalogue.product, plan, products));
   const portal = await ensurePortal(call, catalogue);
   const webhook = options.webhookUrl ? await ensureWebhook(call, catalogue.product, options.webhookUrl) : undefined;
   return { prices, portal, webhook, tax: await describeTax(call) };
