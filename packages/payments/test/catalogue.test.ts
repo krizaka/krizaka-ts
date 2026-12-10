@@ -28,9 +28,12 @@ function processor(
     webhooks?: { id?: string; url: string; enabled_events: string[] }[];
     taxFails?: boolean;
     taxEmpty?: boolean;
+    products?: Record<string, { name: string; metadata: Record<string, string> }>;
   } = {},
 ) {
   const log: Req[] = [];
+  const products = state.products ?? {};
+  let created = 0;
   const call = (async (method: string, path: string, params: Record<string, unknown> = {}) => {
     log.push({ method, path, params });
     if (path === "/v1/prices" && method === "GET")
@@ -48,7 +51,19 @@ function processor(
             ]
           : [],
       };
-    if (path === "/v1/products") return { id: "prod_1" };
+    if (path === "/v1/products" && method === "GET")
+      return { data: Object.entries(products).map(([id, p]) => ({ id, active: true, ...p })) };
+    if (path === "/v1/products") {
+      const id = `prod_new${++created}`;
+      products[id] = { name: String(params.name), metadata: params.metadata as Record<string, string> };
+      return { id };
+    }
+    if (path.startsWith("/v1/products/")) {
+      const p = products[path.split("/").pop()!]!;
+      if (params.name) p.name = String(params.name);
+      if (params.metadata) p.metadata = { ...p.metadata, ...(params.metadata as Record<string, string>) };
+      return { id: path.split("/").pop() };
+    }
     if (path === "/v1/prices") return { id: "price_new", unit_amount: params.unit_amount, currency: params.currency };
     if (path === "/v1/billing_portal/configurations" && method === "GET")
       return {
@@ -98,21 +113,28 @@ describe("the catalogue is data, created once", () => {
       lookup_key: "demo_monthly",
       recurring: { interval: "month" },
     });
-    const product = log.find((r) => r.path === "/v1/products")!;
+    const product = log.find((r) => r.path === "/v1/products" && r.method === "POST")!;
     expect(product.params).toMatchObject({
       name: "Demo monthly",
       tax_code: "txcd_10103001",
-      metadata: { product: "demo" },
+      metadata: { product: "demo", kind: "demo_monthly" },
     });
     const once = log.filter((r) => r.path === "/v1/prices" && r.method === "POST")[1]!;
     expect(once.params.recurring).toBeUndefined();
-    expect(log.filter((r) => r.path === "/v1/products")[1]!.params.tax_code).toBeUndefined();
+    expect(log.filter((r) => r.path === "/v1/products" && r.method === "POST")[1]!.params.tax_code).toBeUndefined();
     expect(out.portal).toBe("created");
     const portal = log.find((r) => r.path === "/v1/billing_portal/configurations" && r.method === "POST")!;
     expect(JSON.stringify(portal.params)).toContain("at_period_end");
   });
   it("is idempotent: what exists is left alone", async () => {
-    const { call, log } = processor({ prices: ["demo_monthly", "demo_once"], portal: true });
+    const { call, log } = processor({
+      prices: ["demo_monthly", "demo_once"],
+      portal: true,
+      products: {
+        prod_x: { name: "Demo monthly", metadata: { product: "demo", kind: "demo_monthly" } },
+        prod_once: { name: "Demo once", metadata: { product: "demo", kind: "demo_once" } },
+      },
+    });
     const out = await ensureCatalogue(call, catalogue, { mode: "test" });
     expect(out.prices.every((p) => p.status === "exists")).toBe(true);
     expect(out.portal).toBe("exists");
@@ -181,19 +203,89 @@ describe("the catalogue is data, created once", () => {
 
 describe("a price is immutable at the processor", () => {
   it("a new amount is a new price that takes over the lookup key; the product is kept", async () => {
-    const { call, log } = processor({ prices: ["demo_monthly", "demo_once"], priceAmounts: { demo_monthly: 2900 } });
+    const { call, log } = processor({
+      prices: ["demo_monthly", "demo_once"],
+      priceAmounts: { demo_monthly: 2900 },
+      products: {
+        prod_x: { name: "Demo monthly", metadata: { product: "demo", kind: "demo_monthly" } },
+        prod_once: { name: "Demo once", metadata: { product: "demo", kind: "demo_once" } },
+      },
+    });
     const out = await ensureCatalogue(call, catalogue, { mode: "test" });
     expect(out.prices).toEqual([
       { lookupKey: "demo_monthly", status: "repriced" },
       { lookupKey: "demo_once", status: "exists" },
     ]);
-    expect(log.some((r) => r.path === "/v1/products")).toBe(false);
+    expect(log.some((r) => r.path === "/v1/products" && r.method === "POST")).toBe(false);
     expect(log.find((r) => r.path === "/v1/prices" && r.method === "POST")!.params).toMatchObject({
       product: "prod_x",
       unit_amount: 3900,
       lookup_key: "demo_monthly",
       transfer_lookup_key: true,
     });
+  });
+});
+
+describe("a product is found by what it sells, not by its lookup key", () => {
+  const moved: Catalogue = {
+    ...catalogue,
+    plans: [
+      { lookupKey: "demo_dossier_grid", kind: "document", name: "Verikora document", amount: 999, currency: "cad" },
+    ],
+  };
+  const stale = {
+    prod_doc: { name: "Yomizaka document", metadata: { product: "demo", kind: "document" } },
+    prod_other: { name: "Other", metadata: { product: "someone-else", kind: "document" } },
+  };
+  it("renames the product and prices the moved key on it: one product update, no product created", async () => {
+    const { call, log } = processor({ products: structuredClone(stale) });
+    const out = await ensureCatalogue(call, moved, { mode: "test" });
+    expect(out.prices).toEqual([{ lookupKey: "demo_dossier_grid", status: "created" }]);
+    const writes = log.filter((r) => r.method === "POST" && r.path.startsWith("/v1/products"));
+    expect(writes).toEqual([{ method: "POST", path: "/v1/products/prod_doc", params: { name: "Verikora document" } }]);
+    expect(log.find((r) => r.path === "/v1/prices" && r.method === "POST")!.params).toMatchObject({
+      product: "prod_doc",
+      lookup_key: "demo_dossier_grid",
+    });
+  });
+  it("renames a product whose price is unchanged", async () => {
+    const { call, log } = processor({
+      prices: ["demo_dossier_grid"],
+      priceAmounts: { demo_dossier_grid: 999 },
+      products: { prod_x: { name: "Old name", metadata: { product: "demo", kind: "document" } } },
+    });
+    const out = await ensureCatalogue(call, moved, { mode: "test" });
+    expect(out.prices).toEqual([{ lookupKey: "demo_dossier_grid", status: "exists" }]);
+    expect(log.filter((r) => r.method === "POST").map((r) => r.path)).toEqual([
+      "/v1/products/prod_x",
+      "/v1/billing_portal/configurations",
+    ]);
+  });
+  it("a second run makes no write", async () => {
+    const again = processor({
+      prices: ["demo_dossier_grid"],
+      priceAmounts: { demo_dossier_grid: 999 },
+      portal: true,
+      products: { prod_doc: { name: "Verikora document", metadata: { product: "demo", kind: "document" } } },
+    });
+    await ensureCatalogue(again.call, moved, { mode: "test" });
+    expect(again.log.some((r) => r.method === "POST")).toBe(false);
+  });
+  it("tags a product found by its price that lacks the kind", async () => {
+    const { call, log } = processor({
+      prices: ["demo_dossier_grid"],
+      priceAmounts: { demo_dossier_grid: 999 },
+      products: { prod_x: { name: "Verikora document", metadata: { product: "demo" } } },
+    });
+    await ensureCatalogue(call, moved, { mode: "test" });
+    expect(log.find((r) => r.path === "/v1/products/prod_x")!.params).toEqual({
+      metadata: { product: "demo", kind: "document" },
+    });
+  });
+  it("still refuses live mode before any call", async () => {
+    const { call, log } = processor();
+    await expect(ensureCatalogue(call, moved, { mode: "live" })).rejects.toThrow(/owner/);
+    expect(log).toEqual([]);
   });
 });
 
