@@ -246,8 +246,8 @@ importers:
         specifier: 0.51.0
         version: 0.51.0
       '@krizaka/ui':
-        specifier: ^5.8.0
-        version: 5.8.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)
+        specifier: ^5.9.0
+        version: 5.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)
       '@size-limit/file':
         specifier: ^14.2.0
         version: 14.3.0(size-limit@14.3.0)
@@ -1795,18 +1795,18 @@ packages:
       react:
         optional: true
 
-  '@krizaka/tokens@5.8.0':
-    resolution: {integrity: sha512-9EM9hQ7lbaAqFKP5TS7CzI0Mu7IjsdabF71d1zn0xXTiRP2L1whFPqPP7Vsih60qX8hqZXA+skTfGJU0amCsdA==}
+  '@krizaka/tokens@5.9.0':
+    resolution: {integrity: sha512-4R6Mpaz2TEm6k4i14re8IS9ZDa+g0blh48Cyzj0Zm25GIIUbdy+k3e9RmwOoWChstWR46UT/zXxsAp0SFqPZKw==}
     engines: {node: '>=22'}
 
-  '@krizaka/ui@5.8.0':
-    resolution: {integrity: sha512-UZXMsg62tfrE/dj8Nbd9DMmdYz0iJM/x4DdRjHLLW03PIb/5csEFr+A5XNdL3zjMo+n+8W14jTW5JjhBg9RxtQ==}
+  '@krizaka/ui@5.9.0':
+    resolution: {integrity: sha512-kKoB72peAY54EIhkyOk0Q2o+hl2V8bOAe7CYIkHSIurYKaGdLQ1LedLZwCCIhXDE6SpV2kEvwpIuMaI4C3qOrw==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
       '@krizaka/architecture': '>=0.3.0'
       '@krizaka/query': '>=0.4.0'
-      '@krizaka/tailwind': '>=5.8.0'
+      '@krizaka/tailwind': '>=5.9.0'
       '@maplibre/maplibre-react-native': '>=11'
       '@shopify/flash-list': '>=2'
       expo-camera: '>=16'
@@ -6737,15 +6737,15 @@ snapshots:
     optionalDependencies:
       react: 19.3.1
 
-  '@krizaka/tokens@5.8.0': {}
+  '@krizaka/tokens@5.9.0': {}
 
-  '@krizaka/ui@5.8.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)':
+  '@krizaka/ui@5.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)':
     dependencies:
       '@krizaka/icons': 0.11.0(react@19.3.1)
       '@krizaka/intl': 0.4.1
       '@krizaka/organize': 0.4.0(vitest@4.1.12)
       '@krizaka/pacer': 0.2.2(react@19.3.1)
-      '@krizaka/tokens': 5.8.0
+      '@krizaka/tokens': 5.9.0
       '@protomaps/basemaps': 5.7.2
       '@tanstack/highlight': 1.1.0
       '@tanstack/markdown': 1.0.0(react@19.3.1)
