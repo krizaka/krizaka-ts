@@ -18,6 +18,6 @@ jobs:
     name: README
     permissions:
       contents: read
-    uses: krizaka/.github/.github/workflows/product-readme.yml@d76418fb4c41eea131766944043c44d93f4ca904 # main
+    uses: krizaka/.github/.github/workflows/product-readme.yml@3bf544c7020968f8fa2a80bd248d24ae86400dad # main
     with:
       repo: krizaka-ts
