@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -96,5 +96,20 @@ describe("krizaka-migrations check --applied, after a deploy", () => {
     const { code, output } = await run(["check", fixture("plain"), "--applied", "-"], "");
     expect(code).toBe(1);
     expect(output).toContain("pending: 0001_baseline, 0002_shop");
+  });
+});
+
+describe("the package", () => {
+  it("ships krizaka-migrations as a bin that runs this check from the build", () => {
+    const root = join(import.meta.dirname, "..");
+    const pkg: unknown = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    expect(pkg).toMatchObject({
+      bin: { "krizaka-migrations": "./bin/krizaka-migrations.mjs" },
+      files: expect.arrayContaining(["bin", "dist"]),
+    });
+    const bin = join(root, "bin", "krizaka-migrations.mjs");
+    expect(existsSync(bin)).toBe(true);
+    expect(readFileSync(bin, "utf8")).toContain('from "../dist/sequence-cli.js"');
+    expect(readFileSync(join(root, "tsup.config.ts"), "utf8")).toContain('"sequence-cli": "src/sequence-cli.ts"');
   });
 });
