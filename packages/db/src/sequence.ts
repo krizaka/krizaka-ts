@@ -69,7 +69,11 @@ export function checkNumbering(names: readonly string[]): SequenceFinding[] {
       const taken = numbered.get(n) ?? [];
       if (taken.length === 0) findings.push({ problem: SEQUENCE_PROBLEM.gap, number: pad(n), names: [] });
       if (taken.length > 1)
-        findings.push({ problem: SEQUENCE_PROBLEM.duplicate, number: pad(n), names: [...taken].sort() });
+        findings.push({
+          problem: SEQUENCE_PROBLEM.duplicate,
+          number: pad(n),
+          names: [...taken].sort((a, b) => a.localeCompare(b)),
+        });
     }
   }
   for (const name of unnumbered) findings.push({ problem: SEQUENCE_PROBLEM.unnumbered, number: "", names: [name] });

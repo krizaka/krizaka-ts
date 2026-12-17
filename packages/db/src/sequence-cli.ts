@@ -85,7 +85,7 @@ async function readApplied(source: string, io: CheckIo): Promise<string[]> {
 
 async function check(args: readonly string[], io: CheckIo): Promise<number> {
   const { dir, applied } = await parseArgs(args);
-  const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+  const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort((a, b) => a.localeCompare(b));
   const findings = checkNumbering(files).map(describe);
   let summary = `${files.length} migrations, numbering ok`;
   if (applied !== null) {
