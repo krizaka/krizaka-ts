@@ -23,11 +23,16 @@ pnpm add @krizaka/db
 import { defineModule } from "@krizaka/db";
 
 export const auditSchema = defineModule({
-  module: "audit",                 // also its Postgres schema, unless the product renames it (or the module sets `schema: "public"`, for tables that existed before and are adopted)
-  tables: ["owner"],               // the product tables it references, by role, and only those
+  module: "audit", // also its Postgres schema, unless the product renames it (or the module sets `schema: "public"`, for tables that existed before and are adopted)
+  tables: ["owner"], // the product tables it references, by role, and only those
   migrations: [
-    { version: 1, name: "entries", sql: (c) => `CREATE TABLE ${c.schema}.entry (id bigserial PRIMARY KEY, actor_id uuid REFERENCES ${c.tables.owner}(id) ON DELETE SET NULL);` },
-  ],                               // 1, 2, 3… in order; a released version never changes
+    {
+      version: 1,
+      name: "entries",
+      sql: (c) =>
+        `CREATE TABLE ${c.schema}.entry (id bigserial PRIMARY KEY, actor_id uuid REFERENCES ${c.tables.owner}(id) ON DELETE SET NULL);`,
+    },
+  ], // 1, 2, 3… in order; a released version never changes
 });
 ```
 
@@ -49,7 +54,8 @@ Commit what it prints. Never generate it at runtime: the database changes only t
 
   ```ts
   import { assertEmbedded } from "@krizaka/db/testing";
-  test("every module version is embedded", () => assertEmbedded(readMigrationFiles(), [{ schema: auditSchema, context }]));
+  test("every module version is embedded", () =>
+    assertEmbedded(readMigrationFiles(), [{ schema: auditSchema, context }]));
   ```
 
 - **At boot**, after your migrations: `await assertModules(query, [{ schema: auditSchema, context }])`.
@@ -60,10 +66,13 @@ Commit what it prints. Never generate it at runtime: the database changes only t
 ```ts
 import { transaction } from "@krizaka/db";
 
-await transaction(() => pool.connect(), async (tx) => {
-  await coupons.redeem(tx, input);
-  await audit.record(tx, entry);   // both commit, or neither
-});
+await transaction(
+  () => pool.connect(),
+  async (tx) => {
+    await coupons.redeem(tx, input);
+    await audit.record(tx, entry); // both commit, or neither
+  },
+);
 ```
 
 ## The runner, for products without one
@@ -102,7 +111,11 @@ findings, `pendingMigrations(entries, applied)` the migrations not applied (`jou
 import { createTestDatabase } from "@krizaka/db/testing";
 
 const db = await createTestDatabase({
-  connect: async (database) => { const c = new pg.Client({ connectionString: urlOf(database) }); await c.connect(); return { query: (s, p) => c.query(s, p), release: () => c.end() }; },
+  connect: async (database) => {
+    const c = new pg.Client({ connectionString: urlOf(database) });
+    await c.connect();
+    return { query: (s, p) => c.query(s, p), release: () => c.end() };
+  },
   migrate: (connect) => migrate(connect, migrations, { lockKey: 1 }),
   prefix: "ak",
 });
