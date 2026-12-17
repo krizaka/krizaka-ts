@@ -33,6 +33,7 @@ export const DB_CODE = {
   missingModules: "DB_MISSING_MODULES",
   frozenChanged: "DB_FROZEN_VERSION_CHANGED",
   order: "DB_MODULE_ORDER",
+  badJournal: "DB_BAD_JOURNAL",
 } as const;
 export type DbCode = (typeof DB_CODE)[keyof typeof DB_CODE];
 

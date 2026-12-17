@@ -15,4 +15,13 @@ export {
   type SchemaContext,
 } from "./modules";
 export * from "./port";
+export {
+  checkNumbering,
+  journalEntries,
+  type MigrationEntry,
+  pendingMigrations,
+  SEQUENCE_PROBLEM,
+  type SequenceFinding,
+  type SequenceProblem,
+} from "./sequence";
 export { queryOf, transaction } from "./transaction";
