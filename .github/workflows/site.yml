@@ -22,7 +22,7 @@ concurrency:
 jobs:
   site:
     name: Static site
-    uses: krizaka/.github/.github/workflows/pages-site.yml@1436aae6386a363649da0df7165483e38335fd86 # main
+    uses: krizaka/.github/.github/workflows/pages-site.yml@f5409f90b57b3313186c375bfb135e0deaf07b78 # main
     permissions:
       contents: read
       pages: write # deploys to GitHub Pages
