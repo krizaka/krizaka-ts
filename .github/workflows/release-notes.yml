@@ -12,6 +12,6 @@ jobs:
   release:
     permissions:
       contents: write # publishes the release and its tag
-    uses: krizaka/.github/.github/workflows/release-notes.yml@f5409f90b57b3313186c375bfb135e0deaf07b78 # main
+    uses: krizaka/.github/.github/workflows/release-notes.yml@ae350d4e47934edb5030644715066c989c476804 # main
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
