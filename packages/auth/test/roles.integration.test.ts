@@ -57,14 +57,19 @@ describe.runIf(enabled)("roles: two requests at once", () => {
   const owners = async (team: string) =>
     (await query("SELECT 1 FROM memberships WHERE scope_id = $1 AND role = 'owner'", [team])).length;
 
-  it.each(["demote", "remove"] as const)("two owners leaving at once leave one (%s)", async (how) => {
-    const { team, a, b } = await twoOwners();
-    const leave = (actor: string, target: string) =>
-      how === "demote"
-        ? roles().setRole(team, { id: actor }, target, "staff")
-        : roles().remove(team, { id: actor }, target);
-    const results = await Promise.allSettled([leave(a, b), leave(b, a)]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await owners(team)).toBe(1);
+  it("two owners leaving at once leave one", async () => {
+    for (const how of ["demote", "remove"] as const) {
+      const { team, a, b } = await twoOwners();
+      const leave = (actor: string, target: string) =>
+        how === "demote"
+          ? roles().setRole(team, { id: actor }, target, "staff")
+          : roles().remove(team, { id: actor }, target);
+      const results = await Promise.allSettled([leave(a, b), leave(b, a)]);
+      expect(
+        results.filter((r) => r.status === "fulfilled"),
+        how,
+      ).toHaveLength(1);
+      expect(await owners(team), how).toBe(1);
+    }
   });
 });

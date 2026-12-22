@@ -35,7 +35,7 @@ describe("the permission table", () => {
 });
 
 /** The last owner, against an in-memory table that records every write: a refusal writes nothing. */
-describe("the last owner stays", () => {
+describe("the last owner", () => {
   const memory = (members: Record<string, string>) => {
     const writes: string[] = [];
     const query: RolesQuery = async <T>(sql: string, params: unknown[] = []) => {
@@ -61,7 +61,7 @@ describe("the last owner stays", () => {
     });
     return { roles, writes };
   };
-  it("refuses to demote or remove the only owner, and writes nothing", async () => {
+  it("the last owner stays", async () => {
     const { roles, writes } = memory({ solo: "owner", other: "staff" });
     await expect(roles.setRole("s", { id: "solo" }, "solo", "manager")).rejects.toMatchObject({ code: "LAST_OWNER" });
     await expect(roles.remove("s", { id: "solo" }, "solo")).rejects.toMatchObject({ code: "LAST_OWNER" });
