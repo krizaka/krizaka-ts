@@ -1,8 +1,8 @@
 id: no-hand-ms-minutes
 language: Tsx
 severity: error
-message: "Hand-written time arithmetic (`n * 60 * 1000`). Use date-fns `minutesToMilliseconds(n)`, or read the duration from the settings."
-note: "Codemod: `npm run sg:fix`. Behaviour is identical."
+message: "Hand-written time arithmetic (`n * 60 * 1000`). Use `minutesToMilliseconds(n)` from `@krizaka/time`, or read the duration from the settings."
+note: "Codemod: `pnpm run sg:fix`. Behaviour is identical."
 rule:
   pattern: $N * 60 * 1000
   not:
