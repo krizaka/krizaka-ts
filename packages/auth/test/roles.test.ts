@@ -4,7 +4,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { can, createRoles, defineRoles, rolesMigration, type RolesQuery } from "../src";
-import { serialQuery } from "./database";
+import { serialQuery, transactionIn } from "./database";
 
 /** The model of a shop: three roles, the permissions each holds, who may hand which role to whom — data, never `if (role === …)`. */
 const SHOP = defineRoles({
@@ -34,6 +34,59 @@ describe("the permission table", () => {
   });
 });
 
+/** The last owner, against an in-memory table that records every write: a refusal writes nothing. */
+describe("the last owner stays", () => {
+  const memory = (members: Record<string, string>) => {
+    const writes: string[] = [];
+    const query: RolesQuery = async <T>(sql: string, params: unknown[] = []) => {
+      if (/^(UPDATE|DELETE)/.test(sql)) {
+        writes.push(sql);
+        return [] as T[];
+      }
+      if (sql.includes("AND role = $2")) {
+        return Object.entries(members)
+          .filter(([, role]) => role === params[1])
+          .map(([account_id]) => ({ account_id })) as T[];
+      }
+      const role = members[String(params[1])];
+      return (role ? [{ role }] : []) as T[];
+    };
+    const roles = createRoles({
+      query,
+      transaction: (work) => work(query),
+      model: SHOP,
+      tokenPrefix: "ai",
+      tokenHash: () => "h",
+      inviteTtlHours: 1,
+    });
+    return { roles, writes };
+  };
+  it("refuses to demote or remove the only owner, and writes nothing", async () => {
+    const { roles, writes } = memory({ solo: "owner", other: "staff" });
+    await expect(roles.setRole("s", { id: "solo" }, "solo", "manager")).rejects.toMatchObject({ code: "LAST_OWNER" });
+    await expect(roles.remove("s", { id: "solo" }, "solo")).rejects.toMatchObject({ code: "LAST_OWNER" });
+    expect(writes).toEqual([]);
+  });
+  it("locks the owner rows, in a stable order, before it counts them", async () => {
+    const seen: string[] = [];
+    const query: RolesQuery = async <T>(sql: string) => {
+      seen.push(sql);
+      return [{ role: "owner", account_id: "a" }] as T[];
+    };
+    const roles = createRoles({
+      query,
+      transaction: (work) => work(query),
+      model: SHOP,
+      tokenPrefix: "ai",
+      tokenHash: () => "h",
+      inviteTtlHours: 1,
+    });
+    await expect(roles.remove("s", { id: "a" }, "a")).rejects.toMatchObject({ code: "LAST_OWNER" });
+    expect(seen[0]).toMatch(/FOR UPDATE/);
+    expect(seen[0]).toMatch(/ORDER BY account_id/);
+  });
+});
+
 /** Memberships and invitations against a real PostgreSQL (CI's service; locally ORGANIZE_DB_IT=1 DATABASE_URL=…), in a schema of its own. */
 const enabled = process.env.ORGANIZE_DB_IT === "1" && !!process.env.DATABASE_URL;
 const NOW = new Date("2026-10-22T12:00:00Z");
@@ -44,7 +97,14 @@ describe.runIf(enabled)("roles on PostgreSQL", () => {
   let client: pg.Client;
   let query: RolesQuery;
   const roles = () =>
-    createRoles({ query: (s, p) => query(s, p), model: SHOP, tokenPrefix: "ai", tokenHash: hash, inviteTtlHours: 72 });
+    createRoles({
+      query: (s, p) => query(s, p),
+      transaction: transactionIn(() => schemaName),
+      model: SHOP,
+      tokenPrefix: "ai",
+      tokenHash: hash,
+      inviteTtlHours: 72,
+    });
   const account = async (label = "a") => {
     const email = `${label}-${Math.random().toString(36).slice(2)}@test.example`;
     return {
