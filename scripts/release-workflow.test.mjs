@@ -55,4 +55,13 @@ describe("workflows", () => {
     expect(dispatch).toBeGreaterThan(verify);
     expect(wf.slice(dispatch, dispatch + 400)).toContain("steps.changesets.outputs.publishedPackages");
   });
+  it("hands the publish log to the verify step, which runs even when the action output is empty (krizaka-internal#2399)", () => {
+    const wf = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+    const at = wf.indexOf("node scripts/verify-published.mjs");
+    const step = wf.slice(wf.lastIndexOf("- if:", at), at + 400);
+    expect(step).toContain("--expect-from-log");
+    expect(step).toContain("steps.changesets.outcome == 'success'");
+    expect(step).toContain("PUBLISH_LOG: ${{ runner.temp }}/publish.log");
+    expect(wf).toMatch(/publish-script:[\s\S]*PUBLISH_LOG: \$\{\{ runner\.temp \}\}\/publish\.log/);
+  });
 });

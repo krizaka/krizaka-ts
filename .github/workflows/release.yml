@@ -51,6 +51,7 @@ jobs:
           pr-title: "chore: version packages"
           github-token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
         env:
+          PUBLISH_LOG: ${{ runner.temp }}/publish.log # the `New tag:` lines of the publish script, checked by the verify step
           NPM_CONFIG_PROVENANCE: "true"
           # npm answered E404 to the OIDC (trusted publishing) PUT: the packages have no trusted publisher yet. An automation
           # token (repository secret NPM_TOKEN) authenticates the publish; provenance still comes from id-token.
@@ -58,10 +59,13 @@ jobs:
 
       # npm can show the previous version for a few minutes after a green publish (@krizaka/storage@0.3.1): wait, with backoff, until
       # every package changesets reports is visible, or fail naming the missing ones.
-      - if: steps.changesets.outputs.published == 'true'
-        run: node scripts/verify-published.mjs "$PUBLISHED"
+      # Runs after every successful changesets step, not only when `published` is true: an empty output with a non-empty publish log
+      # (the log names a package) fails here instead of going green and dispatching nothing.
+      - if: steps.changesets.outcome == 'success'
+        run: node scripts/verify-published.mjs "$PUBLISHED" --expect-from-log "$PUBLISH_LOG"
         env:
           PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+          PUBLISH_LOG: ${{ runner.temp }}/publish.log
 
       # A rule change reaches every repository (krizaka/.github#388, krizaka-internal#879): once npm serves the versions, every
       # repository of krizaka/.github's release-consumers.json that depends on a published package gets a `krizaka-release`
