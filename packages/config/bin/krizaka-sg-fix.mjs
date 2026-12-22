@@ -28,7 +28,9 @@ export function withTimeImports(source) {
       .map((n) => n.trim())
       .filter(Boolean),
   );
-  const missing = TIME_HELPERS.filter((name) => new RegExp(String.raw`\b${name}\(`).test(source) && !imported.has(name));
+  const missing = TIME_HELPERS.filter(
+    (name) => new RegExp(String.raw`\b${name}\(`).test(source) && !imported.has(name),
+  );
   if (missing.length === 0) return source;
   const names = [...new Set([...imported, ...missing])].sort((a, b) => a.localeCompare(b));
   const line = `import { ${names.join(", ")} } from "${TIME_PACKAGE}";`;

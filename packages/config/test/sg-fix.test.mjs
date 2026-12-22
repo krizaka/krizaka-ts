@@ -27,7 +27,9 @@ describe("sg-fix", () => {
   });
 
   it("merges into an existing @krizaka/time import and sorts the names", () => {
-    const out = withTimeImports('import { isAfter } from "@krizaka/time";\nminutesToMilliseconds(1); hoursToMilliseconds(1);\n');
+    const out = withTimeImports(
+      'import { isAfter } from "@krizaka/time";\nminutesToMilliseconds(1); hoursToMilliseconds(1);\n',
+    );
     assert.match(out, /import \{ hoursToMilliseconds, isAfter, minutesToMilliseconds \} from "@krizaka\/time";/);
   });
 
