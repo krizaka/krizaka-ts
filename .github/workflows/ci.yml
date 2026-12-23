@@ -18,7 +18,7 @@ jobs:
   # The pipeline is the org's (krizaka/.github docs/standards/ci-and-deploy.md): the changes gate, the pnpm cache, parallel legs, the
   # timeouts and the gate that always reports live there. This file says only what is Krizaka TS's.
   ci:
-    uses: krizaka/.github/.github/workflows/node-ci.yml@88e7eb5d24e308a1ff3d31cfc656285fa3d54be3 # main (after v1.5.2: node-ci calls the setup and test actions that free disk and print df -h)
+    uses: krizaka/.github/.github/workflows/node-ci.yml@c060bf9431d49c8684d5d86726cc08eb04443b77 # main (after v1.5.2: node-ci calls the setup and test actions that free disk and print df -h)
     permissions:
       contents: read
       actions: read # asked by node-ci.yml (propagate-pins)
