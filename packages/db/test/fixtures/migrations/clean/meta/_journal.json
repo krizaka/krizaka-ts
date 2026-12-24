@@ -1,0 +1,9 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    { "idx": 0, "version": "7", "when": 1793495125693, "tag": "0000_baseline", "breakpoints": true },
+    { "idx": 1, "version": "7", "when": 1794728008262, "tag": "0001_shop", "breakpoints": true },
+    { "idx": 2, "version": "7", "when": 1795000000000, "tag": "0002_invoices", "breakpoints": true }
+  ]
+}
