@@ -6,10 +6,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-/** Minimum safe versions enforced per package; `from` restricts the check to versions `>= from`. */
+/** Minimum safe versions enforced per package; `from` restricts the check to versions `>= from`, `below` to versions under it.
+ *  A package patched on several major lines (semver) lists one floor per line. */
 export const floors = {
   glob: { min: "14.0.2", from: "9.0.0" },
   esbuild: { min: "0.28.1" },
+  semver: [
+    { min: "5.7.3", below: "6.0.0" }, // GHSA-rfgr-cjwv-66j6 (semver < 5.7.3 too)
+    { min: "6.3.2", from: "6.0.0", below: "7.0.0" }, // GHSA-rfgr-cjwv-66j6
+    { min: "7.8.6", from: "7.0.0" },
+  ],
 };
 
 /** Numeric semver comparison on `major.minor.patch` (`-1`, `0`, or `1`). */
@@ -45,16 +51,21 @@ export function resolved(lockText) {
   });
 }
 
+/** True when `version` is in the range a floor applies to (`from` inclusive, `below` exclusive). */
+function inRange(version, floor) {
+  return (!floor.from || cmp(version, floor.from) >= 0) && (!floor.below || cmp(version, floor.below) < 0);
+}
+
 /** Every advisory violation in `lockText`, formatted as `"<name>@<version> (needs >= <min>)"`. */
 export function violations(lockText) {
-  const out = [];
-  for (const { name, version } of resolved(lockText)) {
-    if (!Object.hasOwn(floors, name)) continue;
-    const floor = floors[name];
-    if (floor.from && cmp(version, floor.from) < 0) continue;
-    if (cmp(version, floor.min) < 0) out.push(`${name}@${version} (needs >= ${floor.min})`);
-  }
-  return out;
+  return resolved(lockText).flatMap(({ name, version }) =>
+    Object.hasOwn(floors, name)
+      ? [floors[name]]
+          .flat()
+          .filter((floor) => inRange(version, floor) && cmp(version, floor.min) < 0)
+          .map((floor) => `${name}@${version} (needs >= ${floor.min})`)
+      : [],
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
