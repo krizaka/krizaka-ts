@@ -50,18 +50,21 @@ export function resolved(lockText) {
   });
 }
 
+/** True when `version` is in the range a floor applies to (`from` inclusive, `below` exclusive). */
+function inRange(version, floor) {
+  return (!floor.from || cmp(version, floor.from) >= 0) && (!floor.below || cmp(version, floor.below) < 0);
+}
+
 /** Every advisory violation in `lockText`, formatted as `"<name>@<version> (needs >= <min>)"`. */
 export function violations(lockText) {
-  const out = [];
-  for (const { name, version } of resolved(lockText)) {
-    if (!Object.hasOwn(floors, name)) continue;
-    for (const floor of [floors[name]].flat()) {
-      if (floor.from && cmp(version, floor.from) < 0) continue;
-      if (floor.below && cmp(version, floor.below) >= 0) continue;
-      if (cmp(version, floor.min) < 0) out.push(`${name}@${version} (needs >= ${floor.min})`);
-    }
-  }
-  return out;
+  return resolved(lockText).flatMap(({ name, version }) =>
+    Object.hasOwn(floors, name)
+      ? [floors[name]]
+          .flat()
+          .filter((floor) => inRange(version, floor) && cmp(version, floor.min) < 0)
+          .map((floor) => `${name}@${version} (needs >= ${floor.min})`)
+      : [],
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
