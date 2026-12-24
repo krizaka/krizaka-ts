@@ -58,15 +58,10 @@ describe("check-advisories", () => {
 
   it("passes when resolved versions meet the floors", () => {
     const lock = lockWith("glob@14.0.2:", "esbuild@0.28.1:", "'@scope/x@1.0.0':");
-    expect(floors).toEqual({
-      glob: { min: "14.0.2", from: "9.0.0" },
-      esbuild: { min: "0.28.1" },
-      semver: [
-        { min: "5.7.3", below: "6.0.0" },
-        { min: "6.3.2", from: "6.0.0", below: "7.0.0" },
-        { min: "7.8.6", from: "7.0.0" },
-      ],
-    });
+    const range = ({ min, from = "", below = "" }) => [min, from, below].join(" ");
+    expect(Object.keys(floors)).toEqual(["glob", "esbuild", "semver"]);
+    expect([floors.glob, floors.esbuild].map(range)).toEqual(["14.0.2 9.0.0 ", "0.28.1  "]);
+    expect(floors.semver.map(range)).toEqual(["5.7.3  6.0.0", "6.3.2 6.0.0 7.0.0", "7.8.6 7.0.0 "]);
     expect(violations(lock)).toEqual([]);
   });
 
