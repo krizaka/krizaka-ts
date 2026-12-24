@@ -9,11 +9,14 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { localBin } from "./krizaka-sg-ratchet.mjs";
+import { localBin, SCAN_MAX_BUFFER, streamMatches } from "./krizaka-sg-ratchet.mjs";
 
 export const TIME_HELPERS = ["hoursToMilliseconds", "minutesToMilliseconds", "differenceInMilliseconds"];
 const TIME_PACKAGE = "@krizaka/time";
 const TIME_IMPORT = /import\s*\{([^}]*)\}\s*from\s*["']@krizaka\/time["'];?/;
+const TYPESCRIPT_FILE = /\.(ts|tsx|mts)$/;
+/** ast-grep exits 1 when it finds an error-severity match: any other code than 0 or this one is a failure. */
+const SCAN_FOUND = 1;
 
 /**
  * Adds `import { … } from "@krizaka/time"` for the helpers a source uses without importing them.
@@ -41,6 +44,35 @@ export function withTimeImports(source) {
   return `${source.slice(0, end)}\n${line}${source.slice(end)}`;
 }
 
+/**
+ * The TypeScript files `ast-grep scan --json=stream` has a fix for, once each and sorted: the files the codemod rewrites.
+ * Read from ast-grep's own output, so the codemod needs no git and no other command from the PATH.
+ * @param {string} stream
+ * @returns {string[]}
+ */
+export function fixableFiles(stream) {
+  const files = new Set();
+  for (const { file, replacement } of streamMatches(stream)) {
+    if (typeof file === "string" && typeof replacement === "string" && TYPESCRIPT_FILE.test(file)) files.add(file);
+  }
+  return [...files].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Runs ast-grep with these arguments in the repository; refuses an error or any exit code but 0 and « found ».
+ * @param {string} root
+ * @param {string[]} args
+ * @returns {string} its standard output
+ */
+function astGrep(root, args) {
+  const run = spawnSync(localBin(root), args, { cwd: root, encoding: "utf8", maxBuffer: SCAN_MAX_BUFFER });
+  if (run.error) throw run.error;
+  if (run.status !== 0 && run.status !== SCAN_FOUND) {
+    throw new Error(`sg-fix: ast-grep ${args[0]} failed (exit ${run.status ?? run.signal})\n${run.stderr}`);
+  }
+  return run.stdout;
+}
+
 function run() {
   const root = process.cwd();
   if (!existsSync(resolve(root, "sgconfig.yml"))) {
@@ -48,11 +80,10 @@ function run() {
     return;
   }
   const paths = process.argv.slice(2);
-  const scan = spawnSync(localBin(root), ["scan", "--update-all", ...paths], { cwd: root, encoding: "utf8" });
-  if (scan.error) throw scan.error;
-  const changed = spawnSync("git", ["diff", "--name-only"], { cwd: root, encoding: "utf8" }).stdout.split("\n");
+  const files = fixableFiles(astGrep(root, ["scan", "--json=stream", ...paths]));
+  astGrep(root, ["scan", "--update-all", ...paths]);
   let touched = 0;
-  for (const file of changed.filter((f) => /\.(ts|tsx|mts)$/.test(f))) {
+  for (const file of files) {
     const path = resolve(root, file);
     const source = readFileSync(path, "utf8");
     const next = withTimeImports(source);

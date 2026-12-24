@@ -1,16 +1,27 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, it } from "vitest";
 
-import { withTimeImports } from "../bin/krizaka-sg-fix.mjs";
+import { fixableFiles, withTimeImports } from "../bin/krizaka-sg-fix.mjs";
 
 const bin = fileURLToPath(new URL("../bin/krizaka-sg-fix.mjs", import.meta.url));
 const core = fileURLToPath(new URL("../ast-grep/core/", import.meta.url));
+const astGrep = realpathSync(fileURLToPath(new URL("../node_modules/@ast-grep/cli/ast-grep", import.meta.url)));
 const RULES = [
   "no-hand-ms-hours",
   "no-hand-ms-days",
@@ -47,6 +58,39 @@ describe("sg-fix", () => {
 
   it("names @krizaka/time in every fix message", () => {
     for (const id of RULES) assert.match(readFileSync(join(core, `${id}.yml`), "utf8"), /@krizaka\/time/);
+  });
+
+  it("lists each TypeScript file ast-grep has a fix for, once, from its own JSON stream", () => {
+    const stream = [
+      '{"file":"src/b.ts","ruleId":"no-hand-ms-hours","replacement":"hoursToMilliseconds(n)"}',
+      '{"file":"src/a.tsx","ruleId":"no-hand-ms-minutes","replacement":"minutesToMilliseconds(n)"}',
+      '{"file":"src/b.ts","ruleId":"no-hand-ms-days","replacement":"daysToMilliseconds(n)"}',
+      '{"file":"src/c.ts","ruleId":"no-env-read"}',
+      '{"file":"README.md","ruleId":"no-hand-ms-hours","replacement":"hoursToMilliseconds(n)"}',
+      "",
+      "not json",
+    ].join("\n");
+    assert.deepEqual(fixableFiles(stream), ["src/a.tsx", "src/b.ts"]);
+  });
+
+  it("fixes and imports from @krizaka/time in a folder that is not a git repository", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sg-fix-"));
+    try {
+      mkdirSync(join(dir, "rules"));
+      copyFileSync(join(core, "no-hand-ms-hours.yml"), join(dir, "rules", "no-hand-ms-hours.yml"));
+      writeFileSync(join(dir, "sgconfig.yml"), 'ruleDirs:\n  - rules\nlanguageGlobs:\n  Tsx: ["*.ts"]\n');
+      mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
+      symlinkSync(astGrep, join(dir, "node_modules", ".bin", "ast-grep"));
+      mkdirSync(join(dir, "src"));
+      writeFileSync(join(dir, "src", "ttl.ts"), "export const ttl = (n: number) => n * 60 * 60 * 1000;\n");
+      const run = spawnSync(process.execPath, [bin], { cwd: dir, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const out = readFileSync(join(dir, "src", "ttl.ts"), "utf8");
+      assert.match(out, /^import \{ hoursToMilliseconds \} from "@krizaka\/time";$/m);
+      assert.match(out, /hoursToMilliseconds\(n\)/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("exits 0 in a repository without scripts/sg-ratchet.mjs", () => {
