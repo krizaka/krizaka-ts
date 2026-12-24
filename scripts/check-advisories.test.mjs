@@ -62,6 +62,7 @@ describe("check-advisories", () => {
       glob: { min: "14.0.2", from: "9.0.0" },
       esbuild: { min: "0.28.1" },
       semver: [
+        { min: "5.7.3", below: "6.0.0" },
         { min: "6.3.2", from: "6.0.0", below: "7.0.0" },
         { min: "7.8.6", from: "7.0.0" },
       ],
@@ -90,15 +91,16 @@ describe("check-advisories", () => {
     expect(violations(lock)).toEqual(["glob@10.5.0 (needs >= 14.0.2)", "esbuild@0.27.7 (needs >= 0.28.1)"]);
   });
 
-  it("flags semver 6.3.1 and 7.8.5 (GHSA-rfgr-cjwv-66j6), one floor per major line", () => {
-    expect(violations(lockWith("semver@6.3.1:", "semver@7.8.5:"))).toEqual([
+  it("flags semver 5.7.2, 6.3.1 and 7.8.5 (GHSA-rfgr-cjwv-66j6), one floor per major line", () => {
+    expect(violations(lockWith("semver@5.7.2:", "semver@6.3.1:", "semver@7.8.5:"))).toEqual([
+      "semver@5.7.2 (needs >= 5.7.3)",
       "semver@6.3.1 (needs >= 6.3.2)",
       "semver@7.8.5 (needs >= 7.8.6)",
     ]);
   });
 
-  it("allows the patched semver of each line and ignores 5.x and 8.x", () => {
-    expect(violations(lockWith("semver@6.3.2:", "semver@7.8.6:", "semver@5.7.2:", "semver@8.0.0:"))).toEqual([]);
+  it("allows the patched semver of each line and ignores 8.x", () => {
+    expect(violations(lockWith("semver@5.7.3:", "semver@6.3.2:", "semver@7.8.6:", "semver@8.0.0:"))).toEqual([]);
   });
 
   it("reports no violations for the repo pnpm-lock.yaml", () => {

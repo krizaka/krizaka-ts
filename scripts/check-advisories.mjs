@@ -12,6 +12,7 @@ export const floors = {
   glob: { min: "14.0.2", from: "9.0.0" },
   esbuild: { min: "0.28.1" },
   semver: [
+    { min: "5.7.3", below: "6.0.0" }, // GHSA-rfgr-cjwv-66j6 (semver < 5.7.3 too)
     { min: "6.3.2", from: "6.0.0", below: "7.0.0" }, // GHSA-rfgr-cjwv-66j6
     { min: "7.8.6", from: "7.0.0" },
   ],
