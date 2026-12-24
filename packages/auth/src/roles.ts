@@ -12,6 +12,11 @@ export type RolesQuery = Query;
 
 export interface RolesDeps<Role extends string, Permission extends string> {
   query: RolesQuery;
+  /**
+   * Runs `work` in one transaction on one connection (BEGIN … COMMIT, rolled back when `work` throws): the product's pool,
+   * `@krizaka/db`'s `transaction`. Required: without it two requests at once could remove the last owner.
+   */
+  transaction: <T>(work: (query: RolesQuery) => Promise<T>) => Promise<T>;
   model: RoleModel<Role, Permission>;
   /** The invitation link's token prefix (`ai` → `ai1.<43>`) and how the product keeps a token (its keyed hash). */
   tokenPrefix: string;
@@ -45,17 +50,18 @@ export function createRoles<Role extends string, Permission extends string>(deps
     return role;
   };
   const newToken = deps.token ?? (() => `${deps.tokenPrefix}1.${crypto.randomBytes(32).toString("base64url")}`);
-  const owners = (scopeId: string) =>
-    query<{ account_id: string }>("SELECT account_id FROM memberships WHERE scope_id = $1 AND role = $2", [
-      scopeId,
-      ownerRole(),
-    ]);
+  /** The owner rows, locked until the transaction ends (in a stable order, so two callers never deadlock). */
+  const lockOwners = (q: RolesQuery, scopeId: string) =>
+    q<{ account_id: string }>(
+      "SELECT account_id FROM memberships WHERE scope_id = $1 AND role = $2 ORDER BY account_id FOR UPDATE",
+      [scopeId, ownerRole()],
+    );
   /** The role that cannot disappear: the first of the model that manages every role. */
   const ownerRole = (): Role =>
     model.roles.find((r) => model.roles.every((x) => model.manages[r].includes(x) || x === r)) ?? model.roles[0]!;
 
-  async function roleOf(accountId: string, scopeId: string): Promise<Role | null> {
-    const [row] = await query<{ role: Role }>("SELECT role FROM memberships WHERE scope_id = $1 AND account_id = $2", [
+  async function roleOf(accountId: string, scopeId: string, q: RolesQuery = query): Promise<Role | null> {
+    const [row] = await q<{ role: Role }>("SELECT role FROM memberships WHERE scope_id = $1 AND account_id = $2", [
       scopeId,
       accountId,
     ]);
@@ -116,24 +122,31 @@ export function createRoles<Role extends string, Permission extends string>(deps
     /** Changes someone's role. The actor must manage both the current and the new role; the last owner can never be demoted. */
     async setRole(scopeId: string, actor: { id: string }, target: string, role: string): Promise<void> {
       mustKnow(role);
-      const mine = await roleOf(actor.id, scopeId);
-      const current = await roleOf(target, scopeId);
-      if (!mine || !current) throw new RolesError(ROLES_CODE.notMember);
-      if (!model.manages[mine].includes(current) || !model.manages[mine].includes(role as Role))
-        throw new RolesError(ROLES_CODE.notAllowed);
-      if (current === ownerRole() && role !== current && (await owners(scopeId)).length <= 1)
-        throw new RolesError(ROLES_CODE.lastOwner);
-      await query("UPDATE memberships SET role = $3 WHERE scope_id = $1 AND account_id = $2", [scopeId, target, role]);
+      // The owner rows are locked first: a second request waits, then reads what the first left.
+      await deps.transaction(async (q) => {
+        const owners = await lockOwners(q, scopeId);
+        const mine = await roleOf(actor.id, scopeId, q);
+        const current = await roleOf(target, scopeId, q);
+        if (!mine || !current) throw new RolesError(ROLES_CODE.notMember);
+        if (!model.manages[mine].includes(current) || !model.manages[mine].includes(role as Role))
+          throw new RolesError(ROLES_CODE.notAllowed);
+        if (current === ownerRole() && role !== current && owners.length <= 1)
+          throw new RolesError(ROLES_CODE.lastOwner);
+        await q("UPDATE memberships SET role = $3 WHERE scope_id = $1 AND account_id = $2", [scopeId, target, role]);
+      });
     },
 
-    /** Removes someone from the scope (or leaves it, when the target is the actor). The last owner cannot go. */
+    /** Removes someone from the scope (or leaves it, when the target is the actor). The last owner cannot go, even when two requests arrive at once. */
     async remove(scopeId: string, actor: { id: string }, target: string): Promise<void> {
-      const mine = await roleOf(actor.id, scopeId);
-      const current = await roleOf(target, scopeId);
-      if (!mine || !current) throw new RolesError(ROLES_CODE.notMember);
-      if (actor.id !== target && !model.manages[mine].includes(current)) throw new RolesError(ROLES_CODE.notAllowed);
-      if (current === ownerRole() && (await owners(scopeId)).length <= 1) throw new RolesError(ROLES_CODE.lastOwner);
-      await query("DELETE FROM memberships WHERE scope_id = $1 AND account_id = $2", [scopeId, target]);
+      await deps.transaction(async (q) => {
+        const owners = await lockOwners(q, scopeId);
+        const mine = await roleOf(actor.id, scopeId, q);
+        const current = await roleOf(target, scopeId, q);
+        if (!mine || !current) throw new RolesError(ROLES_CODE.notMember);
+        if (actor.id !== target && !model.manages[mine].includes(current)) throw new RolesError(ROLES_CODE.notAllowed);
+        if (current === ownerRole() && owners.length <= 1) throw new RolesError(ROLES_CODE.lastOwner);
+        await q("DELETE FROM memberships WHERE scope_id = $1 AND account_id = $2", [scopeId, target]);
+      });
     },
 
     /** Invites an e-mail address with a role the actor manages. The token is in the answer once (the product mails it); only its hash is kept. A new invitation for the same address replaces the pending one. */

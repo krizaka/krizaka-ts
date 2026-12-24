@@ -51,6 +51,7 @@ jobs:
           pr-title: "chore: version packages"
           github-token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
         env:
+          PUBLISH_LOG: ${{ runner.temp }}/publish.log # the `New tag:` lines of the publish script, checked by the verify step
           NPM_CONFIG_PROVENANCE: "true"
           # npm answered E404 to the OIDC (trusted publishing) PUT: the packages have no trusted publisher yet. An automation
           # token (repository secret NPM_TOKEN) authenticates the publish; provenance still comes from id-token.
@@ -58,16 +59,19 @@ jobs:
 
       # npm can show the previous version for a few minutes after a green publish (@krizaka/storage@0.3.1): wait, with backoff, until
       # every package changesets reports is visible, or fail naming the missing ones.
-      - if: steps.changesets.outputs.published == 'true'
-        run: node scripts/verify-published.mjs "$PUBLISHED"
+      # Runs after every successful changesets step, not only when `published` is true: an empty output with a non-empty publish log
+      # (the log names a package) fails here instead of going green and dispatching nothing.
+      - if: steps.changesets.outcome == 'success'
+        run: node scripts/verify-published.mjs "$PUBLISHED" --expect-from-log "$PUBLISH_LOG"
         env:
           PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+          PUBLISH_LOG: ${{ runner.temp }}/publish.log
 
       # A rule change reaches every repository (krizaka/.github#388, krizaka-internal#879): once npm serves the versions, every
       # repository of krizaka/.github's release-consumers.json that depends on a published package gets a `krizaka-release`
       # dispatch and its bump-krizaka.yml opens the bump pull request. The conformance matrix (release-propagation) proves it landed.
       - if: steps.changesets.outputs.published == 'true' && vars.RELEASE_APP_ID != ''
-        uses: krizaka/.github/actions/dispatch-release@1436aae6386a363649da0df7165483e38335fd86 # main
+        uses: krizaka/.github/actions/dispatch-release@88e7eb5d24e308a1ff3d31cfc656285fa3d54be3 # main
         with:
           packages: ${{ steps.changesets.outputs.publishedPackages }}
           app-id: ${{ vars.RELEASE_APP_ID }}
@@ -88,7 +92,7 @@ jobs:
       # org.json changes in place (the stable name), so the pull zone is purged right after the publish (krizaka/.github#303).
       # The hashed copies are immutable and never purged. Needs the organisation secret MEDIA_ACCOUNT_API_KEY (the Bunny account key).
       - if: steps.changesets.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
-        uses: krizaka/.github/actions/cdn-purge@1436aae6386a363649da0df7165483e38335fd86 # main (krizaka/.github#303)
+        uses: krizaka/.github/actions/cdn-purge@88e7eb5d24e308a1ff3d31cfc656285fa3d54be3 # main (krizaka/.github#303)
         with:
           urls: https://krizaka-assets.b-cdn.net/org/v1/org.json
           account-key: ${{ secrets.MEDIA_ACCOUNT_API_KEY }}
