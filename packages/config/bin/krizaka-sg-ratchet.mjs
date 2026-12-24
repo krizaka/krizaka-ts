@@ -14,19 +14,31 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const RATCHET_FILE = "sg-ratchet.json";
+/** The JSON stream of a whole repository's scan can be large. */
+export const SCAN_MAX_BUFFER = 256 * 1024 * 1024;
 
 /**
- * Counts violations per rule from `ast-grep scan --json=stream` output (one JSON object per line).
+ * The matches of `ast-grep scan --json=stream` output (one JSON object per line; other lines are skipped).
+ * @param {string} stream
+ * @returns {Array<{ ruleId?: unknown, file?: unknown, replacement?: unknown }>}
+ */
+export function streamMatches(stream) {
+  return stream
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((text) => text.startsWith("{"))
+    .map((text) => JSON.parse(text));
+}
+
+/**
+ * Counts violations per rule from `ast-grep scan --json=stream` output.
  * @param {string} stream
  * @returns {Record<string, number>}
  */
 export function countStream(stream) {
   /** @type {Record<string, number>} */
   const counts = {};
-  for (const line of stream.split("\n")) {
-    const text = line.trim();
-    if (!text.startsWith("{")) continue;
-    const { ruleId } = JSON.parse(text);
+  for (const { ruleId } of streamMatches(stream)) {
     if (typeof ruleId === "string") counts[ruleId] = (counts[ruleId] ?? 0) + 1;
   }
   return counts;
@@ -72,7 +84,7 @@ function run() {
   const root = process.cwd();
   const update = process.argv.includes("--update");
   const bin = localBin(root);
-  const scan = spawnSync(bin, ["scan", "--json=stream"], { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const scan = spawnSync(bin, ["scan", "--json=stream"], { cwd: root, encoding: "utf8", maxBuffer: SCAN_MAX_BUFFER });
   if (scan.error || (scan.status !== 0 && scan.status !== 1)) {
     const reason = scan.error?.message ?? `exit ${scan.status}`;
     console.error(`sg-ratchet: ast-grep failed (${reason})\n${scan.stderr}`);

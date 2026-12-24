@@ -19,7 +19,7 @@
     "sg:ratchet:update": "krizaka-sg-ratchet --update",
     "changeset": "changeset",
     "release": "pnpm turbo run build && changeset publish",
-    "sg:fix": "node scripts/sg-fix.mjs",
+    "sg:fix": "krizaka-sg-fix",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "krizaka:postbump": "pnpm --filter @krizaka/config run gen:ui-names && pnpm --filter @krizaka/config run gen:package-exports",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,css}\"",

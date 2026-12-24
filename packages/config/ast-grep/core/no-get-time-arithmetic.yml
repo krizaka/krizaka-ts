@@ -1,7 +1,7 @@
 id: no-get-time-arithmetic
 language: Tsx
 severity: error
-message: "Time arithmetic on `getTime()`: use date-fns (`differenceInMilliseconds`, `addMinutes`, `isBefore`…)."
+message: "Time arithmetic on `getTime()`: use `@krizaka/time` (`differenceInMilliseconds`, `addMinutes`, `isBefore`…)."
 rule:
   any:
     - pattern: $A.getTime() - $B
