@@ -1,8 +1,8 @@
 id: no-get-time-difference
 language: Tsx
 severity: error
-message: "`a.getTime() - b.getTime()`: use date-fns `differenceInMilliseconds(a, b)`."
-note: "Codemod: `npm run sg:fix`. Same result, same sign (a minus b)."
+message: "`a.getTime() - b.getTime()`: use `differenceInMilliseconds(a, b)` from `@krizaka/time`."
+note: "Codemod: `pnpm run sg:fix`. Same result, same sign (a minus b)."
 rule:
   pattern: $A.getTime() - $B.getTime()
 fix: differenceInMilliseconds($A, $B)

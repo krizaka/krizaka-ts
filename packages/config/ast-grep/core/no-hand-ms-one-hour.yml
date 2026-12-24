@@ -1,8 +1,8 @@
 id: no-hand-ms-one-hour
 language: Tsx
 severity: error
-message: "Hand-written time arithmetic (`60 * 60 * 1000`). Use date-fns `hoursToMilliseconds(1)`, or read the duration from the settings."
-note: "Codemod: `npm run sg:fix`. Behaviour is identical."
+message: "Hand-written time arithmetic (`60 * 60 * 1000`). Use `hoursToMilliseconds(1)` from `@krizaka/time`, or read the duration from the settings."
+note: "Codemod: `pnpm run sg:fix`. Behaviour is identical."
 rule:
   pattern: 60 * 60 * 1000
 fix: hoursToMilliseconds(1)

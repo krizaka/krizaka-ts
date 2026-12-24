@@ -76,6 +76,7 @@ describe("package surface", () => {
       "krizaka-known-violations": "./bin/krizaka-known-violations.mjs",
       "krizaka-server-client-boundary": "./bin/krizaka-server-client-boundary.mjs",
       "krizaka-sg-ratchet": "./bin/krizaka-sg-ratchet.mjs",
+      "krizaka-sg-fix": "./bin/krizaka-sg-fix.mjs",
       "krizaka-seo-family": "./bin/krizaka-seo-family.mjs",
       "krizaka-edit-check": "./bin/krizaka-edit-check.mjs",
       "krizaka-workspace-guard": "./bin/krizaka-workspace-guard.mjs",

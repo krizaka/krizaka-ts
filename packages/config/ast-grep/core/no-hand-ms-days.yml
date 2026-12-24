@@ -1,8 +1,8 @@
 id: no-hand-ms-days
 language: Tsx
 severity: error
-message: "Hand-written time arithmetic (`n * 24 * 60 * 60 * 1000`). Use date-fns `hoursToMilliseconds(n * 24)` (date-fns has no days helper), or read the duration from the settings (parameters-from-DB rule)."
-note: "Codemod: `npm run sg:fix`. Behaviour is identical."
+message: "Hand-written time arithmetic (`n * 24 * 60 * 60 * 1000`). Use `hoursToMilliseconds(n * 24)` from `@krizaka/time` (there is no days helper), or read the duration from the settings (parameters-from-DB rule)."
+note: "Codemod: `pnpm run sg:fix`. Behaviour is identical."
 rule:
   pattern: $N * 24 * 60 * 60 * 1000
 fix: hoursToMilliseconds($N * 24)

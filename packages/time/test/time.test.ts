@@ -6,9 +6,11 @@ import {
   addSeconds,
   differenceInMilliseconds,
   differenceInSeconds,
+  hoursToMilliseconds,
   isAfter,
   isBefore,
   isIsoDate,
+  minutesToMilliseconds,
   subHours,
   subMinutes,
   subSeconds,
@@ -61,5 +63,15 @@ describe("isIsoDate", () => {
     expect(isIsoDate("2026-2-3")).toBe(false);
     expect(isIsoDate("2026-10-29T10:00:00Z")).toBe(false);
     expect(isIsoDate(undefined)).toBe(false);
+  });
+});
+
+describe("millisecond helpers", () => {
+  it("exports the millisecond helpers", () => {
+    expect(hoursToMilliseconds(2)).toBe(2 * 60 * 60 * 1000);
+    expect(hoursToMilliseconds(1.5)).toBe(5_400_000);
+    expect(minutesToMilliseconds(3)).toBe(180_000);
+    expect(minutesToMilliseconds(0)).toBe(0);
+    expect(differenceInMilliseconds(addSeconds(NOON, 2), NOON)).toBe(2000);
   });
 });
