@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { linesOf, TEST } from "../scripts/gen-example.mjs";
 
@@ -19,8 +20,9 @@ test("the example is the test's own lines", () => {
   assert.equal(file[example.last].trim(), "});", "to its last one");
   assert.match(example.code, /^const fake = fakeConnection\(\);/);
   assert.match(example.code, /expect\(fake\.log\)\.toEqual\(\["BEGIN", "SELECT 1", "COMMIT"\]\);/);
-  // The link leads to those lines at the commit being built.
-  assert.match(example.commit, /^[0-9a-f]{40}$/);
+  // The link leads to those lines at the commit being built (after a commit, `npm run gen` first).
+  const head = execFileSync("/usr/bin/git", ["-C", import.meta.dirname, "rev-parse", "HEAD"], { encoding: "utf8" });
+  assert.equal(example.commit, head.trim());
   const home = read("app/components/Home.tsx");
   const link = "/blob/${example.commit}/${example.path}#L${example.first}-L${example.last}";
   assert.ok(home.includes(link), "the link to the lines");
