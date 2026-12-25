@@ -39,6 +39,7 @@ export {
   type TransactionHandlers,
 } from "./events";
 export { formEncode, rawCall } from "./http";
+export { type KeyMode, secretKeyMode } from "./key-mode";
 export { memoryDiscountStore, memoryEventStore } from "./memory";
 export { addMoney, formatMoney, formatPrice, money } from "./money";
 export { dbDiscountStore, dbEventStore, pgEventStore } from "./persistence";

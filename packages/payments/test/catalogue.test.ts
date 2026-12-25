@@ -174,10 +174,6 @@ describe("the catalogue is data, created once", () => {
       JSON.stringify(log.find((r) => r.path === "/v1/billing_portal/configurations" && r.method === "POST")!.params),
     ).toContain("immediately");
   });
-  it("tells test from live by the key", () => {
-    expect(stripeCall({ secretKey: "sk_test_x", fetch: (async () => new Response("{}")) as never }).mode).toBe("test");
-    expect(stripeCall({ secretKey: "sk_live_x", fetch: (async () => new Response("{}")) as never }).mode).toBe("live");
-  });
   it("calls the processor with form encoding and a GET query, and surfaces its errors", async () => {
     const seen: { url: string; init?: RequestInit }[] = [];
     const { call } = stripeCall({

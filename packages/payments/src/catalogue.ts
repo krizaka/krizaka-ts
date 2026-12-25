@@ -1,4 +1,5 @@
 import { rawCall } from "./http";
+import { type KeyMode, secretKeyMode } from "./key-mode";
 
 /** One product and price a product sells, as data. Amounts are integer cents, tax exclusive (the processor adds the taxes). */
 export interface CataloguePlan {
@@ -30,10 +31,10 @@ export type StripeCall = (
 /** The processor's API as one function (errors say which call failed), and the mode its key is in. */
 export function stripeCall(config: { secretKey: string; fetch?: typeof fetch; apiBase?: string }): {
   call: StripeCall;
-  mode: "test" | "live";
+  mode: KeyMode;
 } {
   return {
-    mode: config.secretKey.startsWith("sk_live_") ? "live" : "test",
+    mode: secretKeyMode(config.secretKey),
     async call(method, path, params = {}) {
       const { ok, status, json } = await rawCall(config, method, path, params);
       if (!ok) throw new Error(`${method} ${path}: ${json.error?.message ?? status}`);
@@ -64,7 +65,7 @@ type Registration = {
   country_options?: { ca?: { province_standard?: { province?: string } } };
 };
 
-type Options = { mode: "test" | "live"; owner?: boolean; webhookUrl?: string };
+type Options = { mode: KeyMode; owner?: boolean; webhookUrl?: string };
 
 type Product = { id: string; name?: string; metadata?: Record<string, string> };
 
@@ -199,7 +200,7 @@ async function describeTax(call: StripeCall): Promise<string> {
 /**
  * Creates, idempotently, what the adapter reads as DATA: products and prices (found by lookup key), the customer-portal
  * configuration and, when asked, the webhook endpoint (its signing secret is returned once — the caller stores it).
- * Test or live is decided by the key; live is refused unless `owner` is true.
+ * Test or live is decided by the key (`secretKeyMode`); live is refused unless `owner` is true.
  */
 export async function ensureCatalogue(call: StripeCall, catalogue: Catalogue, options: Options): Promise<SetupResult> {
   if (options.mode === "live" && !options.owner) throw new Error("Live mode is the owner's: refusing");
