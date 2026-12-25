@@ -2,20 +2,30 @@
 /* No horizontal overflow, measured in a real browser (Playwright) on the built site, at every width people read it at
    (phone 320 to desktop 1440), in both languages and both themes. A page overflows when the document is wider than the
    window, or when a visible element sticks out of it without sitting in a scroller made for that (a code block, a table).
-   The home is the page that must never overflow; the documentation pages are checked too.
+   Every built page is read: a guide is written by its package's README, so any of them can bring a word wider than a phone. A page
+   is loaded once, then goes through the themes and the widths.
 
-   Usage: node scripts/check-overflow.mjs --base http://localhost:3000 [--playwright <path>] [--shots <dir>]
+   Usage: node scripts/check-overflow.mjs --base http://localhost:3000 [--out <dir>] [--playwright <path>] [--shots <dir>]
    With --shots, a screenshot of the home is saved per width and theme (390 and 1440 are the ones a pull request shows). */
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The widths the site is read at, from the narrowest phone to a wide desktop. */
 export const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440];
-/** The pages checked: the home in both languages first, then the first guide and a package page. */
-export const PAGES = ["/", "/fr/", "/start/", "/fr/start/", "/auth/", "/fr/auth/", "/api-keys/"];
 export const THEMES = ["dark", "light"];
+
+/** The documentation layout slides to its new columns when the window changes: a page is measured where it ends, not on the way. */
+const STILL = "*, ::before, ::after { transition: none !important; animation: none !important; }";
+
+/** The address of every page built in a folder. */
+export function pagesOf(out) {
+  const files = readdirSync(out, { recursive: true }).filter((file) => file.endsWith(".html"));
+  if (!files.includes("index.html")) throw new Error(`check-overflow: no home in ${out}: run \`npm run build\` first`);
+  return files.map((file) => `/${file.replace(/index\.html$/, "")}`).sort();
+}
 
 /** Runs in the page: the elements that stick out of the window's width, outside any horizontal scroller. */
 function measure() {
@@ -52,46 +62,50 @@ function measure() {
 
 const flagOf = (args, name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 
-/** One page at one width and theme: the overflows the browser measures, and a screenshot of the home pages when asked. */
-async function checkPage(page, { base, path, width, theme, shots }) {
-  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+/** Runs in the page: resolves once the browser has laid it out at its new size, and the components that measure it have answered. */
+const settled = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 20))));
+
+/** One page in every theme and at every width: the overflows the browser measures, and a screenshot of the homes when asked. */
+async function checkPage(page, { base, path, shots }) {
+  await page.goto(`${base}${path}`, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
-  const issues = await page.evaluate(measure);
-  const isHome = path === "/" || path === "/fr/";
-  if (shots && isHome && (width === 390 || width === 1440)) {
-    await page.screenshot({ path: `${shots}/home${path === "/" ? "" : "-fr"}-${width}-${theme}.png`, fullPage: true });
+  await page.addStyleTag({ content: STILL });
+  const problems = [];
+  for (const theme of THEMES) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(settled);
+      problems.push(...(await page.evaluate(measure)).map((issue) => `${path} @${width} ${theme}: ${issue}`));
+      if (shots && (path === "/" || path === "/fr/") && (width === 390 || width === 1440))
+        await page.screenshot({
+          path: join(shots, `home${path === "/" ? "" : "-fr"}-${width}-${theme}.png`),
+          fullPage: true,
+        });
+    }
   }
-  return issues.map((issue) => `${path} @${width} ${theme}: ${issue}`);
+  return problems;
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const base = flagOf(args, "--base", "http://localhost:3000").replace(/\/$/, "");
+  const paths = pagesOf(flagOf(args, "--out", fileURLToPath(new URL("../out", import.meta.url))));
   const shots = flagOf(args, "--shots", null);
   const { chromium } = createRequire(import.meta.url)(flagOf(args, "--playwright", "playwright"));
   if (shots) mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch();
+  const page = await browser.newPage({ reducedMotion: "reduce" });
   const problems = [];
-  for (const theme of THEMES) {
-    for (const width of WIDTHS) {
-      const context = await browser.newContext({
-        viewport: { width, height: 900 },
-        reducedMotion: "reduce",
-        colorScheme: theme,
-      });
-      await context.addInitScript((t) => localStorage.setItem("kz-theme", t), theme);
-      const page = await context.newPage();
-      for (const path of PAGES) problems.push(...(await checkPage(page, { base, path, width, theme, shots })));
-      await context.close();
-    }
-  }
+  for (const path of paths) problems.push(...(await checkPage(page, { base, path, shots })));
   await browser.close();
   if (problems.length) {
     console.error(problems.map((p) => `check-overflow: ${p}`).join("\n"));
     process.exit(1);
   }
   console.log(
-    `check-overflow: ${PAGES.length} pages × ${WIDTHS.length} widths × ${THEMES.length} themes, no horizontal overflow`,
+    `check-overflow: ${paths.length} pages × ${WIDTHS.length} widths × ${THEMES.length} themes, no horizontal overflow`,
   );
 }
 

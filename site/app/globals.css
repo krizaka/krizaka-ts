@@ -174,6 +174,11 @@ html[data-address="fr"] :is([data-frame="en"], [data-message="en"]) {
 .kz-docs [data-layout-main] {
   justify-items: start;
 }
+/* An export's name or a command in a heading or a sentence can be wider than a phone: it breaks where the line ends. The tables and
+   the blocks of code scroll inside themselves. */
+#nd-page :is(h1, h2, h3, h4, p, li) {
+  overflow-wrap: anywhere;
+}
 
 /* ─── The table of the guide: it scrolls inside itself, never the page ─── */
 .kz-table-scroll {
