@@ -12,8 +12,14 @@ export interface ResultGroup {
 type Node = SearchResultRecord["hastContent"]["children"][number];
 
 /** The words of a result, without the Markdown the index keeps. */
-const textOf = (nodes: readonly Node[]): string =>
-  nodes.map((node) => ("children" in node ? textOf(node.children) : "value" in node ? node.value : "")).join("");
+function textOf(nodes: readonly Node[]): string {
+  return nodes.map(wordsOf).join("");
+}
+
+function wordsOf(node: Node): string {
+  if ("children" in node) return textOf(node.children);
+  return "value" in node ? node.value : "";
+}
 
 /** One group per page, under its title: the page itself, then the places where the word is. A result of the index follows its page. */
 export function resultGroups(items: readonly SearchResultItem[]): ResultGroup[] {

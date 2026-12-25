@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY = join(SITE, "..");
+// By its absolute path, never through `PATH`: the runners and a Mac both have it there (Sonar S4036).
+const GIT = "/usr/bin/git";
 export const TEST = {
   package: "@krizaka/db",
   path: "packages/db/test/transaction.test.ts",
@@ -29,7 +31,7 @@ export function linesOf(source, title) {
   return { code: body.map((line) => line.slice(indent.length + 2)).join("\n"), first: start + 2, last: end };
 }
 
-const builtCommit = () => execFileSync("git", ["-C", REPOSITORY, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const builtCommit = () => execFileSync(GIT, ["-C", REPOSITORY, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const example = {
