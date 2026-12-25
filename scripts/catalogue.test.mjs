@@ -24,6 +24,14 @@ describe("every published package is in the catalogue the site is built from", (
     );
   });
 
+  // Each package the site leaves out was decided by hand: a second one changes this line too.
+  it("the site lists every one of them but the product's client", () => {
+    assert.deepEqual(
+      published.filter((dir) => !listed.includes(dir)),
+      ["sovkora-client"],
+    );
+  });
+
   it.each(["en", "fr"])("site/messages/%s.json has its packages.<dir>.hook", (locale) => {
     const messages = JSON.parse(read(`site/messages/${locale}.json`));
     assert.deepEqual(

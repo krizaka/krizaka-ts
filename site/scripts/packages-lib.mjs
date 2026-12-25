@@ -150,13 +150,25 @@ const CREDIT = /Thanks \[@.*?! - /g;
 /** The first name of « (Name, 2026-01-31) »: the date stays. */
 const NAME_BEFORE_DATE = /\(\p{Lu}\p{Ll}+, (?=\d{4}-\d{2}-\d{2})/gu;
 
-/** The changelog without the entries that name a product. An entry is a top-level bullet with its indented lines. */
-function withoutProductEntries(changelog) {
+/** Does the text describe an account of a development environment? */
+const describesDevAccount = (text) =>
+  /\b(dev|QA) accounts?\b/i.test(text) || (/\bon dev\b/i.test(text) && /\baccounts?\b/i.test(text));
+
+/** Does the text quote a person, « (2026-01-31: « … ») »? */
+const quotesPerson = (text) => /\d{4}-\d{2}-\d{2}: «/.test(text);
+
+const showsCompanyAddress = (text) => /@krizaka\.com\b/i.test(text);
+
+/** What only the company uses: it leaves every page, the page of the organisation's package too. */
+const isInternal = (text) => describesDevAccount(text) || quotesPerson(text) || showsCompanyAddress(text);
+
+/** The changelog without the entries `leftOut` accepts. An entry is a top-level bullet with its indented lines. */
+function withoutEntries(changelog, leftOut) {
   const kept = [];
   let entry = [];
   let left = 0;
   const close = () => {
-    if (namesProduct(entry.join("\n"))) left += 1;
+    if (leftOut(entry.join("\n"))) left += 1;
     else kept.push(...entry);
     entry = [];
   };
@@ -181,11 +193,15 @@ function withoutEmptyKinds(lines) {
 
 /**
  * CHANGELOG.md of a package as page Markdown: a heading per version, the kind of change in bold, the commit hash and the
- * author's credit and a name before a date dropped. An entry about one product is left out; the page then links to the full file.
+ * author's credit and a name before a date dropped. An entry about one product, or about what only the company uses, is left
+ * out; the page then links to the full file.
  */
 export function changelogBody(changelog, id, fullLabel) {
   const credited = changelog.replace(CREDIT, "").replace(NAME_BEFORE_DATE, "(");
-  const { text, left } = id === NAMES_PRODUCTS ? { text: credited, left: 0 } : withoutProductEntries(credited);
+  const { text, left } = withoutEntries(
+    credited,
+    (entry) => isInternal(entry) || (id !== NAMES_PRODUCTS && namesProduct(entry)),
+  );
   const body = mdxSafe(
     text
       .replace(/^\s*# .*\n+/, "")

@@ -209,3 +209,23 @@ test("a changelog loses the name written before a date and keeps the date", () =
   const out = changelogBody("## 1.0.0\n\n- abc1234: One address (Someone, 2026-10-27).\n", "demo");
   assert.match(out, /^- One address \(2026-10-27\)\.$/m);
 });
+
+/** A changelog of one version: one entry to leave out, one to keep. */
+const oneToLeaveOut = (entry) => `## 1.0.0\n\n### Patch Changes\n\n- abc1234: ${entry}\n- def5678: A bird per brand.\n`;
+
+for (const [what, entry] of [
+  ["a development account", "Someone owns the shop on dev, in the `someone-shop` workspace; the account role is USER."],
+  ["the list of the development accounts", "The cast names every dev account."],
+  ["a deployed test account", "The cast is the deployed QA accounts."],
+  ["a person's words", "The form too (founder, 2026-01-31: « use this one »)."],
+  ["one of the company's addresses", `The default is ${["someone", "krizaka.com"].join("@")}.`],
+])
+  test(`an entry about ${what} is left out of every package's page, the organisation's too`, () => {
+    for (const id of ["demo", "org"]) {
+      const out = changelogBody(oneToLeaveOut(entry), id, "Full changelog");
+      assert.equal(
+        out,
+        `### 1.0.0\n\n**Patch changes**\n\n- A bird per brand.\n\n[Full changelog](https://github.com/krizaka/krizaka-ts/blob/main/packages/${id}/CHANGELOG.md)`,
+      );
+    }
+  });

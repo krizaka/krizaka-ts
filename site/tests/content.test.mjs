@@ -17,6 +17,13 @@ const generic = () => listed().filter((id) => id !== "org");
 
 /* The two forms a person was named in, written so that this public test holds no name. */
 const PERSON = [/Thanks \[@/, /\b\p{Lu}\p{Ll}+, \d{4}-\d{2}-\d{2}\)/u, /\b\p{Lu}\p{Ll}+['’]s call\b/u];
+/* What only the company uses: a development account, a person's words after a date, its cockpit, its e-mail addresses. */
+const INTERNAL = [
+  /\b(dev|QA) accounts?\b|\baccounts already deployed on dev\b|\bshop on dev\b/i,
+  /\d{4}-\d{2}-\d{2}: «/,
+  /\bcockpit\b/i,
+  /@krizaka\.com\b/i,
+];
 const namesPerson = (text) => PERSON.some((form) => form.test(text));
 
 test("every package of the repository has its pages, its meta entry and its one line, in both languages (after `npm run gen`)", () => {
@@ -60,6 +67,14 @@ test("no package page names a person", () => {
   assert.ok(namesPerson("(Someone, 2026-01-01)") && namesPerson("is Someone's call") && namesPerson("Thanks [@x](y)!"));
   const named = pages().filter((file) => namesPerson(read(DOCS, file)));
   assert.deepEqual(named, []);
+});
+
+test("no package page shows a development account, a person's words, an internal tool or an address of the company", () => {
+  const shown = pages().flatMap((file) => {
+    const text = read(DOCS, file);
+    return INTERNAL.filter((form) => form.test(text)).map((form) => `${file}: ${text.match(form)[0]}`);
+  });
+  assert.deepEqual(shown, []);
 });
 
 test("llms.txt links each product by its name and describes none", () => {
