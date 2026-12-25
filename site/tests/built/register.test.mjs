@@ -107,18 +107,16 @@ test("the family strip holds six marks and five sites", () =>
   withSite(async (open) => {
     for (const locale of LOCALES) {
       const page = await open({ path: addressOf(locale) });
-      const rows = await page
-        .locator("footer [data-family-strip] ul")
-        .evaluateAll((lists) =>
-          lists.map((list) =>
-            [...list.children].map((item) => ({
-              name: item.textContent,
-              marks: item.querySelectorAll("svg").length,
-              here: item.querySelector("[aria-current=page]") !== null,
-              href: item.querySelector("a")?.href,
-            })),
-          ),
-        );
+      const rows = await page.locator("footer [data-family-strip] ul").evaluateAll((lists) =>
+        lists.map((list) =>
+          [...list.children].map((item) => ({
+            name: item.textContent,
+            marks: item.querySelectorAll("svg").length,
+            here: item.querySelector("[aria-current=page]") !== null,
+            href: item.querySelector("a")?.href,
+          })),
+        ),
+      );
       const [marked, sites] = rows;
       assert.equal(rows.length, 2);
       assert.deepEqual(
