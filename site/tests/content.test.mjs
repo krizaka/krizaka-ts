@@ -19,8 +19,8 @@ const generic = () => listed().filter((id) => id !== "org");
 const PERSON = [/Thanks \[@/, /\b\p{Lu}\p{Ll}+, \d{4}-\d{2}-\d{2}\)/u, /\b\p{Lu}\p{Ll}+['’]s call\b/u];
 /* What only the company uses: a development account, a person's words after a date, its cockpit, its e-mail addresses. */
 const INTERNAL = [
-  /\b(dev|QA) accounts?\b|\baccounts already deployed on dev\b|\bshop on dev\b/i,
-  /\d{4}-\d{2}-\d{2}: «/,
+  /\b(dev|development|QA) accounts?\b|\baccounts already deployed on dev\b|\bshop on dev\b/i,
+  /\d{4}-\d{2}-\d{2}: [«“]/,
   /\bcockpit\b/i,
   /@krizaka\.com\b/i,
 ];
@@ -75,6 +75,16 @@ test("no package page shows a development account, a person's words, an internal
     return INTERNAL.filter((form) => form.test(text)).map((form) => `${file}: ${text.match(form)[0]}`);
   });
   assert.deepEqual(shown, []);
+});
+
+test("the mail page keeps the upgrade warning of 0.2.0, without an address", () => {
+  for (const file of ["mail.mdx", "mail.fr.mdx"]) {
+    const entry = read(DOCS, file).split("\n### 0.2.0\n")[1].split("\n### ")[0];
+    assert.match(entry, /mail goes only to the test allowlist/);
+    assert.match(entry, /migration 2 adds the status: apply it before deploying/);
+    assert.match(entry, /must set `environment: "production"`/);
+    assert.doesNotMatch(entry, /@krizaka/);
+  }
 });
 
 test("llms.txt links each product by its name and describes none", () => {

@@ -217,8 +217,7 @@ for (const [what, entry] of [
   ["a development account", "Someone owns the shop on dev, in the `someone-shop` workspace; the account role is USER."],
   ["the list of the development accounts", "The cast names every dev account."],
   ["a deployed test account", "The cast is the deployed QA accounts."],
-  ["a person's words", "The form too (founder, 2026-01-31: « use this one »)."],
-  ["one of the company's addresses", `The default is ${["someone", "krizaka.com"].join("@")}.`],
+  ["the development accounts in full words", "The cast names the development accounts."],
 ])
   test(`an entry about ${what} is left out of every package's page, the organisation's too`, () => {
     for (const id of ["demo", "org"]) {
@@ -228,4 +227,24 @@ for (const [what, entry] of [
         `### 1.0.0\n\n**Patch changes**\n\n- A bird per brand.\n\n[Full changelog](https://github.com/krizaka/krizaka-ts/blob/main/packages/${id}/CHANGELOG.md)`,
       );
     }
+  });
+
+const companyAddress = (name) => [name, "krizaka.com"].join("@");
+
+for (const [what, entry, kept] of [
+  ["one company address", `The default is ${companyAddress("someone")}.`, "The default is a company address."],
+  [
+    "a list of company addresses",
+    `The list (default \`${companyAddress("one")}\`, \`${companyAddress("two")}\`) is closed.`,
+    "The list (default company addresses) is closed.",
+  ],
+  ["a person's words", "The form too (founder, 2026-01-31: « use this one »).", "The form too (founder, 2026-01-31)."],
+  ["words in curly quotes", "A new rule (Someone, 2026-01-31: “use this one”).", "A new rule (2026-01-31)."],
+])
+  test(`an entry with ${what} stays, without it`, () => {
+    for (const id of ["demo", "org"])
+      assert.equal(
+        changelogBody(oneToLeaveOut(entry), id, "Full changelog"),
+        `### 1.0.0\n\n**Patch changes**\n\n- ${kept}\n- A bird per brand.`,
+      );
   });

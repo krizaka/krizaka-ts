@@ -152,15 +152,27 @@ const NAME_BEFORE_DATE = /\(\p{Lu}\p{Ll}+, (?=\d{4}-\d{2}-\d{2})/gu;
 
 /** Does the text describe an account of a development environment? */
 const describesDevAccount = (text) =>
-  /\b(dev|QA) accounts?\b/i.test(text) || (/\bon dev\b/i.test(text) && /\baccounts?\b/i.test(text));
+  /\b(dev|development|QA) accounts?\b/i.test(text) || (/\bon dev\b/i.test(text) && /\baccounts?\b/i.test(text));
 
-/** Does the text quote a person, « (2026-01-31: « … ») »? */
-const quotesPerson = (text) => /\d{4}-\d{2}-\d{2}: «/.test(text);
+/** A person's words after a date, « (2026-01-31: « … ») »: the date stays, the words go. */
+const QUOTE_AFTER_DATE = /(\d{4}-\d{2}-\d{2}): (?:«[^»]*»|“[^”]*”)/g;
 
-const showsCompanyAddress = (text) => /@krizaka\.com\b/i.test(text);
+/** One of the company's e-mail addresses, as text or as code. */
+const COMPANY_ADDRESS = /(?:`[\w.+-]+@krizaka\.com`|[\w.+-]+@krizaka\.com\b)/.source;
 
-/** What only the company uses: it leaves every page, the page of the organisation's package too. */
-const isInternal = (text) => describesDevAccount(text) || quotesPerson(text) || showsCompanyAddress(text);
+/** One address, or several in a row. */
+const COMPANY_ADDRESSES = new RegExp(`${COMPANY_ADDRESS}(?:(?:,| and) ${COMPANY_ADDRESS})*`, "gi");
+
+const neutralWords = (addresses) =>
+  addresses.indexOf("@") === addresses.lastIndexOf("@") ? "a company address" : "company addresses";
+
+/** The changelog's words without what only the company uses, where the sentence reads on without it. */
+const withoutPrivateWords = (changelog) =>
+  changelog
+    .replace(CREDIT, "")
+    .replace(NAME_BEFORE_DATE, "(")
+    .replace(QUOTE_AFTER_DATE, "$1")
+    .replace(COMPANY_ADDRESSES, neutralWords);
 
 /** The changelog without the entries `leftOut` accepts. An entry is a top-level bullet with its indented lines. */
 function withoutEntries(changelog, leftOut) {
@@ -193,14 +205,13 @@ function withoutEmptyKinds(lines) {
 
 /**
  * CHANGELOG.md of a package as page Markdown: a heading per version, the kind of change in bold, the commit hash and the
- * author's credit and a name before a date dropped. An entry about one product, or about what only the company uses, is left
- * out; the page then links to the full file.
+ * author's credit, a name before a date, a person's words and the company's addresses cut. An entry about one product, or
+ * about a development account, is left out; the page then links to the full file.
  */
 export function changelogBody(changelog, id, fullLabel) {
-  const credited = changelog.replace(CREDIT, "").replace(NAME_BEFORE_DATE, "(");
   const { text, left } = withoutEntries(
-    credited,
-    (entry) => isInternal(entry) || (id !== NAMES_PRODUCTS && namesProduct(entry)),
+    withoutPrivateWords(changelog),
+    (entry) => describesDevAccount(entry) || (id !== NAMES_PRODUCTS && namesProduct(entry)),
   );
   const body = mdxSafe(
     text
