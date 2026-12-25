@@ -195,7 +195,7 @@
     },
     "packages": {
       "title": "{count} packages, one npm scope.",
-      "lead": "Each page has the install command, the README, every exported name and the changelog.",
+      "lead": "Each page has the install command, the README, every exported name and, if there is one, the changelog.",
       "note": "Versions read from npm when the site is built."
     },
     "closing": {

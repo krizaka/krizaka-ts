@@ -195,7 +195,7 @@
     },
     "packages": {
       "title": "{count} paquets, une portée npm.",
-      "lead": "Chaque page a la commande d’installation, le README, chaque nom exporté et le journal des versions.",
+      "lead": "Chaque page a la commande d’installation, le README, chaque nom exporté et, s’il y en a un, le journal des versions.",
       "note": "Versions lues sur npm à la construction du site."
     },
     "closing": {
