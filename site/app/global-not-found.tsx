@@ -11,7 +11,7 @@ import SiteRoot, { CONTENT, Top } from "./components/SiteRoot";
 export const metadata: Metadata = { title: "404 · Krizaka TypeScript", robots: { index: false } };
 
 /** The address's prefix picks the language, as `splitLocale` reads it (lib/locale.ts). */
-const PICK_LANGUAGE = `(function(d){var fr=/^\\/fr(\\/|$)/.test(location.pathname);d.lang=fr?"fr":"en";d.dataset.address=d.lang})(document.documentElement)`;
+const PICK_LANGUAGE = String.raw`(function(d){var fr=/^\/fr(\/|$)/.test(location.pathname);d.lang=fr?"fr":"en";d.dataset.address=d.lang})(document.documentElement)`;
 
 export default function GlobalNotFound() {
   return (

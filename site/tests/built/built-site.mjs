@@ -21,7 +21,7 @@ const KINDS = {
 export const LOCALES = ["en", "fr"];
 export const THEMES = ["light", "dark"];
 /** The address of a page in a language: the English site is the root. */
-export const addressOf = (locale, slug = "") => `${locale === "fr" ? "/fr/" : "/"}${slug && `${slug}/`}`;
+export const addressOf = (locale, slug = "") => (locale === "fr" ? "/fr/" : "/") + (slug && `${slug}/`);
 /** An address with no page, in each language. */
 export const lostIn = (locale) => addressOf(locale, "no-such-page");
 

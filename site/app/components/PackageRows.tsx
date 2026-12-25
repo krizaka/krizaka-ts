@@ -17,6 +17,9 @@ function Name({ row, className = "" }: Readonly<{ row: PackageRow; className?: s
   );
 }
 
+/** The name in its cell of the table. */
+const nameCell = (row: PackageRow) => <Name row={row} />;
+
 /** The public packages as rows: the name, what it is, its version on npm. */
 export default function PackageRows({ title, columns, rows }: Readonly<Omit<PackagesContent, "lead" | "note">>) {
   /* Gap L1: the `title` column of DataTable takes all the slack and squeezes a sentence beside it to three cut lines. Here the
@@ -28,7 +31,7 @@ export default function PackageRows({ title, columns, rows }: Readonly<Omit<Pack
       value: (row) => row.name,
       card: "title",
       width: 344,
-      cell: (row) => <Name row={row} />,
+      cell: nameCell,
     },
     { id: "what", header: columns.what, value: (row) => row.what },
     { id: "version", header: columns.version, type: "number", align: "end", value: (row) => row.version },
