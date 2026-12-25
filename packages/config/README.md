@@ -88,8 +88,8 @@ that reason — it composes with anything.
 
 ### The effect rules (react-effects)
 
-[`useEffect` is for the outside world](https://github.com/krizaka/.github/blob/main/docs/standards/react-effects.md)
-(Oussama, 2026-10-27). Two rules of `krizakaStack()`, **errors by default** (`effects: "error"`); a repository with debt
+[`useEffect` is for the outside world](https://github.com/krizaka/.github/blob/main/docs/standards/react-effects.md).
+Two rules of `krizakaStack()`, **errors by default** (`effects: "error"`); a repository with debt
 passes `effects: "warn"` while `krizaka-ratchet` (`asyncInEffect`, `derivedStateInEffect`) brings the count to 0. They
 read any file (a Vite/Tauri app has no `"use client"`).
 

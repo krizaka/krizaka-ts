@@ -2,8 +2,7 @@
 
 The C4 view of a repository, **generated from its code and its manifests** (krizaka/.github#355; ADR-013: one source per rule set;
 ADR-027: the one generator of a repository's current state). It runs on a local checkout or on a map of files and gives the same
-output wherever it runs, so the docs, krizaka.com, the org's architecture and the founder cockpit all show the architecture of the
-code on `main`, not of what is deployed.
+output wherever it runs, so every page that reads it shows the architecture of the code on `main`, not of what is deployed.
 
 Since 0.2.0 it is **no longer dependency-free**: it reads each manifest with its parser — `yaml` (pnpm workspace and lockfile),
 `smol-toml` (Cargo, pyproject) and `fast-xml-parser` (Maven), pinned — because ADR-026 refuses a regex over a structured format.
@@ -26,7 +25,7 @@ a directory).
 
 ## Laying views out (`layoutViews`, build time)
 
-One layout step for every consumer (blog, docs sites, cockpit; the drawing is `@krizaka/ui`'s, which imports only the types
+One layout step for every consumer (a blog, a docs site; the drawing is `@krizaka/ui`'s, which imports only the types
 `ArchView`, `ArchNode`, `ArchEdge`, `Box` and `Point` from here). `layoutViews(model, options)` checks a LikeC4 model with the
 org's rules, lays its views out with LikeC4's own parser and Graphviz, and returns the geometry — no network, no setting, the
 same sources give the same JSON.
@@ -104,9 +103,9 @@ Every node lists the **files behind it** (repo-relative, capped at 200, `fileCou
 cause it (capped at 20). Tests, stories, `node_modules`, `dist`, `.next`, `target` are left out. The output is deterministic (sorted, no date):
 a diff of two runs is a diff of the architecture.
 
-## Calling it from the cockpit (local, private)
+## Calling it from a script
 
-The founder cockpit runs it per repo on the Mac and reads `{ nodes, edges, level }`:
+A script runs it on a local checkout and reads `{ nodes, edges, level }`:
 
 ```js
 import { execFileSync } from "node:child_process";

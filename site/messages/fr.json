@@ -58,9 +58,6 @@
     "resilience": {
       "hook": "Un seul délai maximal, une seule reprise avec gigue qui respecte Retry-After et un seul coupe-circuit pour tous les clients des produits."
     },
-    "sovkora-client": {
-      "hook": "Un seul client Sovkora pour les produits TypeScript : lancer un run, lire son statut et ses résultats, des erreurs typées, un délai maximal et un coupe-circuit."
-    },
     "webhooks": {
       "hook": "Des webhooks signés et idempotents, dans les deux sens : livrés avec reprises, vérifiés et appliqués une fois."
     },
@@ -170,7 +167,8 @@
       "source": "Code source"
     },
     "changelog": {
-      "title": "Journal des versions"
+      "title": "Journal des versions",
+      "full": "Certaines entrées ne sont pas reprises ici : lire le journal complet"
     }
   },
   "home": {

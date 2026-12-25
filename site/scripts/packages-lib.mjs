@@ -1,14 +1,30 @@
 /* The pure half of the generator (scripts/gen-packages.mjs): everything that turns a package of ../packages into the words of
    its page — README made safe for MDX, relative links made absolute, the exports read from the TypeScript program, the
-   changelog, the page itself in each language. No I/O here, so tests/packages.test.mjs reads it directly. */
+   changelog, the page itself in each language. It only reads the sources and drops the pages it no longer owns; it never
+   fetches, so tests/packages.test.mjs reads it directly. */
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
+import { brands } from "@krizaka/org";
 import ts from "typescript";
+
+export { publicPackages } from "./public-packages.mjs";
 
 export const SITE_URL = "https://ts.krizaka.com";
 export const REPOSITORY_URL = "https://github.com/krizaka/krizaka-ts";
 export const NPM_URL = "https://www.npmjs.com/package";
+
+const PRODUCT_NAME = new RegExp(brands.map((brand) => brand.id).join("|"), "i");
+
+/** Does the text name one of the products of @krizaka/org? */
+export const namesProduct = (text) => PRODUCT_NAME.test(text);
+
+/** Removes from `dir` the pages of packages that are not in `ids`; the hand-written start page stays. */
+export function deleteStalePages(dir, ids) {
+  const written = new Set(["start", ...ids].flatMap((id) => [`${id}.mdx`, `${id}.fr.mdx`]));
+  for (const file of readdirSync(dir)) if (file.endsWith(".mdx") && !written.has(file)) rmSync(join(dir, file));
+}
 
 /** The page of a package: its folder name (`api-keys`), the URL `/api-keys/`. */
 export const slugOf = (dir) => dir;
@@ -126,16 +142,93 @@ export const sourceOfExport = (target) => {
 
 /* ─── The changelog (Changesets) ─── */
 
-/** CHANGELOG.md of a package as page Markdown: a heading per version, the kind of change in bold, the commit hash dropped. */
-export function changelogBody(changelog) {
-  return mdxSafe(
-    changelog
+/** The package whose data is the products' public names. */
+const NAMES_PRODUCTS = "org";
+
+const CREDIT = /Thanks \[@.*?! - /g;
+
+/** The first name of « (Name, 2026-01-31) »: the date stays. */
+const NAME_BEFORE_DATE = /\(\p{Lu}\p{Ll}+, (?=\d{4}-\d{2}-\d{2})/gu;
+
+/** Does the text describe an account of a development environment? */
+const describesDevAccount = (text) =>
+  /\b(dev|development|QA) accounts?\b/i.test(text) || (/\bon dev\b/i.test(text) && /\baccounts?\b/i.test(text));
+
+/** A person's words after a date, « (2026-01-31: « … ») »: the date stays, the words go. */
+const QUOTE_AFTER_DATE = /(\d{4}-\d{2}-\d{2}): (?:«[^»]*»|“[^”]*”)/g;
+
+/** The words that may be an e-mail address: one character class, so the search never backtracks. */
+const ADDRESS_LIKE = /[\w.+@-]+/g;
+
+/** Stands for a company address while the words around it are settled. */
+const ADDRESS = "\uE002";
+const ADDRESSES_IN_A_ROW = /\uE002(?:(?:,| and) \uE002)*/g;
+
+const markAddress = (word) => {
+  const stop = word.endsWith(".") ? "." : "";
+  const bare = word.slice(0, word.length - stop.length);
+  return bare.toLowerCase().endsWith("@krizaka.com") ? `${ADDRESS}${stop}` : word;
+};
+
+const withoutAddresses = (text) =>
+  text
+    .replace(ADDRESS_LIKE, markAddress)
+    .replaceAll(`\`${ADDRESS}\``, ADDRESS)
+    .replace(ADDRESSES_IN_A_ROW, (run) => (run === ADDRESS ? "a company address" : "company addresses"));
+
+/** The changelog's words without what only the company uses, where the sentence reads on without it. */
+const withoutPrivateWords = (changelog) =>
+  withoutAddresses(changelog.replace(CREDIT, "").replace(NAME_BEFORE_DATE, "(").replace(QUOTE_AFTER_DATE, "$1"));
+
+/** The changelog without the entries `leftOut` accepts. An entry is a top-level bullet with its indented lines. */
+function withoutEntries(changelog, leftOut) {
+  const kept = [];
+  let entry = [];
+  let left = 0;
+  const close = () => {
+    if (leftOut(entry.join("\n"))) left += 1;
+    else kept.push(...entry);
+    entry = [];
+  };
+  for (const line of changelog.split("\n")) {
+    const continues = entry.length > 0 && (line === "" || /^\s/.test(line));
+    if (!continues) close();
+    if (continues || line.startsWith("- ")) entry.push(line);
+    else kept.push(line);
+  }
+  close();
+  return { text: withoutEmptyKinds(kept).join("\n"), left };
+}
+
+/** Drops a « Minor Changes » heading that has no entry left under it. */
+function withoutEmptyKinds(lines) {
+  return lines.filter((line, i) => {
+    if (!/^### (Major|Minor|Patch) Changes$/.test(line)) return true;
+    const next = lines.slice(i + 1).find((l) => l.trim() !== "");
+    return next !== undefined && !next.startsWith("#");
+  });
+}
+
+/**
+ * CHANGELOG.md of a package as page Markdown: a heading per version, the kind of change in bold, the commit hash and the
+ * author's credit, a name before a date, a person's words and the company's addresses cut. An entry about one product, or
+ * about a development account, is left out; the page then links to the full file.
+ */
+export function changelogBody(changelog, id, fullLabel) {
+  const { text, left } = withoutEntries(
+    withoutPrivateWords(changelog),
+    (entry) => describesDevAccount(entry) || (id !== NAMES_PRODUCTS && namesProduct(entry)),
+  );
+  const body = mdxSafe(
+    text
       .replace(/^\s*# .*\n+/, "")
       .replace(/^## (.+)$/gm, "### $1")
       .replace(/^### (Major|Minor|Patch) Changes$/gm, "**$1 changes**")
       .replace(/^- [0-9a-f]{7,}: /gm, "- ")
+      .replace(/\n{3,}/g, "\n\n")
       .trim(),
   );
+  return left ? `${body}\n\n[${fullLabel}](${REPOSITORY_URL}/blob/main/packages/${id}/CHANGELOG.md)` : body;
 }
 
 /* ─── The page ─── */
@@ -198,7 +291,7 @@ export function renderPage(pkg, locale, messages) {
     ...pkg.subpaths.flatMap((s) => [`### \`${pkg.name}${s.path.slice(1)}\``, exportsTable(s.exports, t)]),
     `## ${t.facts.title}`,
     [`| | |`, "| :-- | :-- |", ...facts].join("\n"),
-    pkg.changelog ? `## ${t.changelog.title}\n\n${changelogBody(pkg.changelog)}` : null,
+    pkg.changelog ? `## ${t.changelog.title}\n\n${changelogBody(pkg.changelog, pkg.id, t.changelog.full)}` : null,
   ];
   return `${parts.filter((p) => p !== null).join("\n\n")}\n`;
 }

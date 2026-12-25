@@ -26,7 +26,7 @@ export interface CastPersona {
   readonly workspace: string;
 }
 
-/** The versioned cast (`cast.json`: the Eric, Mira and Camille of each product's QA accounts, the Sovkora accounts already deployed on dev, the Folioviv dev accounts of krizaka-internal#2716). Change it there, then re-run each app's `seed --cast`: every environment gets the same people. */
+/** The versioned cast (`cast.json`: the fictitious people of each product). Change it there, then re-run each app's `seed --cast`: every environment gets the same people. */
 // @fixed: a schema version of the cast, bumped by hand when its shape changes
 export const CAST_VERSION = 1;
 

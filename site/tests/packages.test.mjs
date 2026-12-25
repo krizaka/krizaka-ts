@@ -1,15 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   absolutizeLinks,
   changelogBody,
+  deleteStalePages,
   exportsOf,
   installTabs,
   mdxSafe,
   orderFromReadme,
+  publicPackages,
   renderPage,
   sourceOfExport,
   withoutTitle,
@@ -34,7 +36,7 @@ const messages = (hook = "One line.") => ({
       none: "none",
       source: "Source",
     },
-    changelog: { title: "Changelog" },
+    changelog: { title: "Changelog", full: "Some entries are left out. Full changelog" },
   },
 });
 const pkg = {
@@ -151,3 +153,98 @@ test("a version range with `<` (a peer such as `>=0.49.13 <0.50`) is code on the
   assert.match(page, /`opendal` `>=0\.49\.13 <0\.50`/);
   assert.match(page, /`a` `<2`/);
 });
+
+test("a product's client is not a public package", () => {
+  assert.deepEqual(publicPackages(["auth", "sovkora-client", "org"]), ["auth", "org"]);
+});
+
+test("a page without a public package is deleted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kz-pages-"));
+  const kept = ["auth.fr.mdx", "auth.mdx", "meta.json", "start.fr.mdx", "start.mdx"];
+  for (const file of [...kept, "sovkora-client.mdx", "sovkora-client.fr.mdx"]) writeFileSync(join(dir, file), "x");
+  deleteStalePages(dir, ["auth"]);
+  assert.deepEqual(readdirSync(dir).sort(), kept);
+});
+
+const history = [
+  "# @krizaka/demo",
+  "",
+  "## 1.1.0",
+  "",
+  "### Minor Changes",
+  "",
+  "- abc1234: Reads through Sovkora's door.",
+  "",
+  "  More about the door.",
+  "",
+  "## 1.0.0",
+  "",
+  "### Patch Changes",
+  "",
+  "- [#7](https://x.y/7) Thanks [@someone](https://github.com/someone)! - Initial release.",
+  "- def5678: Updated dependencies",
+  "  - `verikora` is a brand id.",
+  "",
+].join("\n");
+
+test("an entry about one product is left out and its version stays", () => {
+  const out = changelogBody(history, "demo");
+  assert.match(out, /^### 1\.1\.0$/m);
+  assert.doesNotMatch(out, /Sovkora|verikora|More about the door|Minor changes/);
+  assert.match(out, /^### 1\.0\.0$/m);
+  assert.match(out, /^- \[#7\]\(https:\/\/x\.y\/7\) Initial release\.$/m);
+});
+
+test("the organisation's changelog keeps the products' names", () => {
+  assert.match(changelogBody(history, "org"), /Sovkora's door/);
+});
+
+test("a shortened changelog links to the full file", () => {
+  const link = "[Full changelog](https://github.com/krizaka/krizaka-ts/blob/main/packages/demo/CHANGELOG.md)";
+  assert.ok(changelogBody(history, "demo", "Full changelog").endsWith(`\n\n${link}`));
+  assert.doesNotMatch(changelogBody(pkg.changelog, "demo", "Full changelog"), /Full changelog/);
+});
+
+test("a changelog loses the name written before a date and keeps the date", () => {
+  const out = changelogBody("## 1.0.0\n\n- abc1234: One address (Someone, 2026-10-27).\n", "demo");
+  assert.match(out, /^- One address \(2026-10-27\)\.$/m);
+});
+
+/** A changelog of one version: one entry to leave out, one to keep. */
+const oneToLeaveOut = (entry) => `## 1.0.0\n\n### Patch Changes\n\n- abc1234: ${entry}\n- def5678: A bird per brand.\n`;
+
+for (const [what, entry] of [
+  ["a development account", "Someone owns the shop on dev, in the `someone-shop` workspace; the account role is USER."],
+  ["the list of the development accounts", "The cast names every dev account."],
+  ["a deployed test account", "The cast is the deployed QA accounts."],
+  ["the development accounts in full words", "The cast names the development accounts."],
+])
+  test(`an entry about ${what} is left out of every package's page, the organisation's too`, () => {
+    for (const id of ["demo", "org"]) {
+      const out = changelogBody(oneToLeaveOut(entry), id, "Full changelog");
+      assert.equal(
+        out,
+        `### 1.0.0\n\n**Patch changes**\n\n- A bird per brand.\n\n[Full changelog](https://github.com/krizaka/krizaka-ts/blob/main/packages/${id}/CHANGELOG.md)`,
+      );
+    }
+  });
+
+const companyAddress = (name) => [name, "krizaka.com"].join("@");
+
+for (const [what, entry, kept] of [
+  ["one company address", `The default is ${companyAddress("someone")}.`, "The default is a company address."],
+  [
+    "a list of company addresses",
+    `The list (default \`${companyAddress("one")}\`, \`${companyAddress("two")}\`) is closed.`,
+    "The list (default company addresses) is closed.",
+  ],
+  ["a person's words", "The form too (founder, 2026-01-31: « use this one »).", "The form too (founder, 2026-01-31)."],
+  ["words in curly quotes", "A new rule (Someone, 2026-01-31: “use this one”).", "A new rule (2026-01-31)."],
+])
+  test(`an entry with ${what} stays, without it`, () => {
+    for (const id of ["demo", "org"])
+      assert.equal(
+        changelogBody(oneToLeaveOut(entry), id, "Full changelog"),
+        `### 1.0.0\n\n**Patch changes**\n\n- ${kept}\n- A bird per brand.`,
+      );
+  });

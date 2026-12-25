@@ -17,8 +17,8 @@ import { screen } from "@krizaka/docs";
 export const manual = screen({
   title: { en: "Check a document", fr: "Vérifier un document" },
   summary: {
-    en: "Drop a document; Verikora reads it and checks it.",
-    fr: "Déposez un document ; Verikora le lit et le vérifie.",
+    en: "Drop a document; Acme reads it and checks it.",
+    fr: "Déposez un document ; Acme le lit et le vérifie.",
   },
   actions: [
     {

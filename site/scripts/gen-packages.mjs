@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* One page per package, generated from the repository this site lives in — never written by hand.
 
-   For every published package of ../packages: its package.json, README.md and CHANGELOG.md, the names it exports (read from
+   For every public package of ../packages (published, and not in NOT_ON_THE_SITE): its package.json, README.md and CHANGELOG.md, the names it exports (read from
    the TypeScript program of src/index.ts and of each subpath export), and the version npm lists (the registry's `latest`,
    fetched at build — a page never states a version nobody read). Writes
      lib/generated/packages.json        the data the home, the bar and the footer read
@@ -13,7 +13,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { exportsOf, metaOf, orderFromReadme, renderPage, sourceOfExport } from "./packages-lib.mjs";
+import {
+  deleteStalePages,
+  exportsOf,
+  metaOf,
+  orderFromReadme,
+  publicPackages,
+  renderPage,
+  sourceOfExport,
+} from "./packages-lib.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(SITE, "..");
@@ -41,7 +49,7 @@ function packagesOf(root) {
 }
 
 const previous = existsSync(OUT_DATA) ? JSON.parse(readFileSync(OUT_DATA, "utf8")) : null;
-const dirs = orderFromReadme(read(REPO, "README.md"), packagesOf(REPO));
+const dirs = publicPackages(orderFromReadme(read(REPO, "README.md"), packagesOf(REPO)));
 
 const packages = [];
 for (const dir of dirs) {
@@ -87,6 +95,7 @@ mkdirSync(dirname(OUT_DATA), { recursive: true });
 writeFileSync(OUT_DATA, `${JSON.stringify({ packages, fetchedAt: new Date().toISOString() }, null, 2)}\n`);
 
 mkdirSync(OUT_DOCS, { recursive: true });
+deleteStalePages(OUT_DOCS, dirs);
 for (const [locale, suffix, metaName] of [
   ["en", "", "meta.json"],
   ["fr", ".fr", "meta.fr.json"],

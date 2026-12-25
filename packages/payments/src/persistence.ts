@@ -57,6 +57,6 @@ export function dbDiscountStore(query: Query, schema = "payments"): DiscountStor
   };
 }
 
-/** The record as Verikora and Folioviv have it today, `public.payment_events`: for a product that has not moved it yet (see `adoptPaymentEventsSql`). */
+/** The older record, `public.payment_events`: for a product that has not moved it yet (see `adoptPaymentEventsSql`). */
 export const pgEventStore = (query: Query): Required<EventStore> =>
   dbEventStore(query, { schema: "public", table: "payment_events" });

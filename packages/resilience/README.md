@@ -1,6 +1,6 @@
 # @krizaka/resilience
 
-One timeout, one jittered retry and one circuit breaker for every product client, lifted from `@krizaka/sovkora-client` so the next client (Kridoc, …) does not copy it. Clock, sleep, timer and random are **parameters**: no environment, no vendor SDK, no ambient clock.
+One timeout, one jittered retry and one circuit breaker for every product client, so no client copies them. Clock, sleep, timer and random are **parameters**: no environment, no vendor SDK, no ambient clock.
 
 ```ts
 import { createCircuit, createRetryBudget, parseRetryAfter, retrying, withTimeout } from "@krizaka/resilience";
