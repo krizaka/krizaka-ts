@@ -157,22 +157,28 @@ const describesDevAccount = (text) =>
 /** A person's words after a date, « (2026-01-31: « … ») »: the date stays, the words go. */
 const QUOTE_AFTER_DATE = /(\d{4}-\d{2}-\d{2}): (?:«[^»]*»|“[^”]*”)/g;
 
-/** One of the company's e-mail addresses, as text or as code. */
-const COMPANY_ADDRESS = /(?:`[\w.+-]+@krizaka\.com`|[\w.+-]+@krizaka\.com\b)/.source;
+/** The words that may be an e-mail address: one character class, so the search never backtracks. */
+const ADDRESS_LIKE = /[\w.+@-]+/g;
 
-/** One address, or several in a row. */
-const COMPANY_ADDRESSES = new RegExp(`${COMPANY_ADDRESS}(?:(?:,| and) ${COMPANY_ADDRESS})*`, "gi");
+/** Stands for a company address while the words around it are settled. */
+const ADDRESS = "\uE002";
+const ADDRESSES_IN_A_ROW = /\uE002(?:(?:,| and) \uE002)*/g;
 
-const neutralWords = (addresses) =>
-  addresses.indexOf("@") === addresses.lastIndexOf("@") ? "a company address" : "company addresses";
+const markAddress = (word) => {
+  const stop = word.endsWith(".") ? "." : "";
+  const bare = word.slice(0, word.length - stop.length);
+  return bare.toLowerCase().endsWith("@krizaka.com") ? `${ADDRESS}${stop}` : word;
+};
+
+const withoutAddresses = (text) =>
+  text
+    .replace(ADDRESS_LIKE, markAddress)
+    .replaceAll(`\`${ADDRESS}\``, ADDRESS)
+    .replace(ADDRESSES_IN_A_ROW, (run) => (run === ADDRESS ? "a company address" : "company addresses"));
 
 /** The changelog's words without what only the company uses, where the sentence reads on without it. */
 const withoutPrivateWords = (changelog) =>
-  changelog
-    .replace(CREDIT, "")
-    .replace(NAME_BEFORE_DATE, "(")
-    .replace(QUOTE_AFTER_DATE, "$1")
-    .replace(COMPANY_ADDRESSES, neutralWords);
+  withoutAddresses(changelog.replace(CREDIT, "").replace(NAME_BEFORE_DATE, "(").replace(QUOTE_AFTER_DATE, "$1"));
 
 /** The changelog without the entries `leftOut` accepts. An entry is a top-level bullet with its indented lines. */
 function withoutEntries(changelog, leftOut) {
