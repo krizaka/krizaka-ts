@@ -1,30 +1,37 @@
 @import "tailwindcss";
-/* The Krizaka preset: @krizaka/tokens (every --kz-* colour, radius, shadow, font of both themes — dark on :root, light on
-   html.light) mapped to the Tailwind theme. The site dogfoods it, like every Krizaka app. */
+/* The Krizaka preset: @krizaka/tokens (every --kz-* colour, radius, shadow and font of both themes, dark on :root and light on
+   html.light) mapped to the Tailwind theme, with the product register of `<html data-surface="product">`. */
 @import "@krizaka/tailwind";
-/* The classes the @krizaka/ui primitives use, read from the built package. */
+/* The classes the @krizaka/ui primitives use, read from the built package, and the styles of its page blocks. */
 @import "@krizaka/ui/tailwind.css";
-/* Fumadocs (docs layout, table of contents, search, code blocks): its colours are mapped to --kz-* below. */
+@import "@krizaka/ui/blocks.css";
+/* Fumadocs (docs layout, table of contents, code blocks): its colours are mapped to --kz-* below. */
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* The Krizaka typography: the files of @krizaka/fonts, loaded by next/font/local (app/fonts.ts), in the token roles. */
+/* One theme switch, Krizaka UI's: dark unless `html.light`. Fumadocs' preset keys its dark variant and its code colours to a `dark`
+   class the site no longer sets. */
+@custom-variant dark (&:where(html:not(.light), html:not(.light) *));
+html:not(.light) .shiki,
+html:not(.light) .shiki span {
+  color: var(--shiki-dark);
+}
+
+/* The files of @krizaka/fonts, loaded by next/font/local (app/fonts.ts), in the roles of the register: the text and the titles. The
+   register sets the code in the system's monospace. */
 :root {
   --kz-font-sans:
     var(--font-kz-text), "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --kz-font-display: var(--font-kz-display), "Young Serif", Georgia, serif;
-  --kz-font-mono: var(--font-kz-mono), "Courier Prime", "Courier New", ui-monospace, Menlo, monospace;
-  --font-display: var(--kz-font-display);
-  --font-mono: var(--kz-font-mono);
+  --kz-font-product-display:
+    var(--font-kz-title), "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* One frame for the bar, the documentation and the footer. */
   --kz-page-max-docs: 88rem;
-  --kz-docs-top: 76px;
+  /* The height the sticky bar covers: the anchors and the keyboard's stops land under it. */
+  --kz-anchor-offset: 6rem;
 }
 
 /* Fumadocs reads its own colour variables: they follow the Krizaka tokens, so the docs switch theme with the site. */
-:root,
-.dark,
-html.light {
+:root {
   --color-fd-background: var(--kz-surface-0);
   --color-fd-foreground: var(--kz-text-primary);
   --color-fd-muted: var(--kz-surface-2);
@@ -53,89 +60,113 @@ html.light #nd-toc {
 }
 
 @layer base {
-  *,
-  *::before,
-  *::after {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+  :focus-visible {
+    outline: 2px solid var(--kz-ring);
+    outline-offset: 3px;
   }
 }
 
+/* The window keeps the bar's height free when it brings an anchor or a keyboard stop into view; the headings of a section give up
+   their own margin, so an anchor does not land twice as low. */
 html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 96px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  scroll-padding-top: var(--kz-anchor-offset);
+  background: var(--kz-surface-0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+.kz-section :is(h2, h3)[id] {
+  scroll-margin-top: 0;
 }
 body {
+  margin: 0;
   background: var(--kz-surface-0);
   color: var(--kz-text-primary);
   font-family: var(--kz-font-sans);
-  letter-spacing: -0.011em;
-  min-height: 100dvh;
-  overflow-x: hidden;
 }
-::selection {
-  background: hsla(217, 92%, 60%, 0.25);
+
+/* ─── The frame's targets: 44 px high until the library does it (krizaka-internal#8092) ─── */
+.kz-site-foot a,
+.kz-site-bar :is(a, button) {
+  min-height: 2.75rem;
 }
-html.light ::selection {
-  background: hsla(217, 92%, 50%, 0.18);
+.kz-site-foot a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
 }
-:focus-visible {
-  outline: 2px solid var(--kz-accent);
-  outline-offset: 2px;
-  border-radius: var(--kz-radius-sm, 6px);
+/* The signature stays on the frame's edge, and the wrapped rows of the legal line keep the distance of the boards. */
+.kz-site-foot a[aria-label="Krizaka"] {
+  margin-inline: -3px;
 }
-:focus:not(:focus-visible) {
-  outline: none;
+.kz-site-foot div:has(> a[aria-label="Krizaka"]) {
+  row-gap: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+.kz-site-bar button {
+  min-width: 2.75rem;
+}
+
+/* ─── The home ─── */
+/* `PageHero` puts its `aside` above the title under 720 px and keeps two columns down to 721 px (krizaka-internal#8090). Here the
+   aside is the lead, the state and the action: it stays after the title, and the two columns start at 75rem. */
+@media (max-width: 74.999rem) {
+  .lib-hero > .kz-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lib-hero .kz-hero-aside {
+    order: 0;
+    justify-content: flex-start;
   }
 }
 
-/* ─── The bar (@krizaka/ui NavBar): as wide as the documentation under it ─── */
-.kz-site-bar-wrap {
-  padding-inline: var(--kz-page-gutter, clamp(16px, 3.2vw, 32px));
+/* ─── The page of an unknown address ─── */
+/* `ErrorPage` centres its block and draws the code as a large outline in the accent (krizaka-internal#8090). Here the block starts on
+   the frame's left edge, the code is a small « 404 » in ink above the title, and the title has the register's weight. */
+.lib-missing.kz-tpl-error {
+  --kz-hero-top: clamp(4rem, 10vw, 7rem);
+  justify-items: start;
+  text-align: start;
 }
-.kz-site-bar,
-.kz-site-bar[data-compact] {
-  max-width: var(--kz-page-max-docs);
+.lib-missing.kz-tpl-error .kz-tpl-error-code {
+  font-size: var(--kz-type-body-lg-size);
+  line-height: var(--kz-type-body-lg-line-height);
+  font-weight: 550;
+  letter-spacing: 0;
+  color: var(--kz-text-primary);
+  -webkit-text-stroke: 0;
 }
-.kz-skip {
-  position: fixed;
-  left: 12px;
-  top: -64px;
-  z-index: 100;
-  padding: 8px 14px;
-  border-radius: 2px;
-  background: var(--kz-accent);
-  color: var(--kz-on-accent);
-  font-weight: 600;
+.lib-missing.kz-tpl-error h1 {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
-.kz-skip:focus {
-  top: 12px;
+/* The one 404.html holds both languages: the address picks one (app/global-not-found.tsx); without JavaScript, both messages in the
+   English frame. */
+html:not([data-address="fr"]) [data-frame="fr"],
+html[data-address="en"] [data-message="fr"],
+html[data-address="fr"] :is([data-frame="en"], [data-message="en"]) {
+  display: none;
 }
 
-/* ─── The documentation in the frame ─── */
+/* ─── The documentation in the frame, until krizaka-internal#8139 ─── */
+/* Its own sticky parts start where the floating bar ends (5rem from the top of the window), and so does the page: nothing of them
+   covers the title before the reader scrolls. */
 .kz-docs {
-  padding-top: var(--kz-docs-top);
-  font-family: var(--kz-font-sans);
-  letter-spacing: normal;
+  padding-top: 0.75rem;
   --fd-layout-width: var(--kz-page-max-docs);
-  --fd-banner-height: var(--kz-docs-top);
+  --fd-banner-height: 5rem;
 }
 @media (min-width: 768px) {
   .kz-docs {
     padding-inline: var(--kz-page-gutter, clamp(16px, 3.2vw, 32px));
   }
+}
+/* Fumadocs' own skip link never shows, even with the focus: the frame's leads to the same article, in the language of the page. */
+.kz-docs > a[href="#nd-page"] {
+  display: none;
 }
 .kz-docs #nd-sidebar:not([data-collapsed="true"]) {
   background: transparent;
@@ -143,27 +174,13 @@ html.light ::selection {
 .kz-docs [data-layout-main] {
   justify-items: start;
 }
-
-/* ─── Code the pages hold: a table that never breaks the page at phone width ─── */
-
-/* ─── 404 ─── */
-.kz-404 {
-  min-height: 100dvh;
-  display: grid;
-  place-content: center;
-  gap: 1rem;
-  padding: 2rem;
-  text-align: center;
-}
-.kz-404 h1 {
-  font-family: var(--kz-font-display);
-  font-size: clamp(2rem, 6vw, 3rem);
-}
-.kz-404 a {
-  color: var(--kz-accent-text);
-  font-weight: 600;
+/* An export's name or a command in a heading or a sentence can be wider than a phone: it breaks where the line ends. The tables and
+   the blocks of code scroll inside themselves. */
+#nd-page :is(h1, h2, h3, h4, p, li) {
+  overflow-wrap: anywhere;
 }
 
+/* ─── The table of the guide: it scrolls inside itself, never the page ─── */
 .kz-table-scroll {
   overflow-x: auto;
   border: 1px solid var(--kz-border-subtle);
@@ -207,48 +224,4 @@ html.light ::selection {
   border-radius: 6px;
   background: var(--kz-surface-2);
   color: var(--kz-text-primary);
-}
-.kz-table code.kz-type {
-  color: var(--kz-accent-text);
-  background: var(--kz-accent-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.kz-table td:has(> .kz-type) {
-  min-width: 7.5rem;
-}
-/* ─── The home (landing template of @krizaka/ui) ─── */
-/* The bar is as wide as the page it floats over: the home is the page frame (72rem), the documentation the wider one. */
-html:has(.jh-home) .kz-site-bar,
-html:has(.jh-home) .kz-site-bar[data-compact] {
-  max-width: var(--kz-page-max, 72rem);
-}
-.jh-home {
-  --kz-hero-top: var(--kz-docs-top);
-  min-width: 0;
-}
-.jh-home > div > * {
-  min-width: 0;
-}
-.jh-mono {
-  font-family: var(--kz-font-mono);
-  font-size: 0.82em;
-  letter-spacing: -0.02em;
-}
-
-/* The hero: the actions, and the facts as a tag under them; the install command beside, in one frame that scrolls inside
-   itself (the tabs and the block are never wider than their column). */
-.jh-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.jh-facts {
-  margin-top: 24px;
-  max-width: 100%;
-}
-.jh-home .kz-hero-aside,
-.jh-home .kz-hero-aside > * {
-  min-width: 0;
-  max-width: 100%;
 }

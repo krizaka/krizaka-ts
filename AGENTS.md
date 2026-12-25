@@ -25,7 +25,7 @@ pnpm changeset           # a release note for a package change
 ```
 
 - A store's integration test: `ORGANIZE_DB_IT=1 DATABASE_URL=… pnpm test` (CI provides the PostgreSQL service).
-- Site (`site/`): `npm run lint` in `site/`.
+- Site (`site/`): `npm run lint` in `site/`; after `npm run build`, `npm run test:built` (needs Playwright, see `site.yml`).
 - Run them on what you changed before every push; CI runs the rest.
 
 ## Architecture & conventions

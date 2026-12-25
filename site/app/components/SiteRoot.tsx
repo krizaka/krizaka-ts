@@ -1,51 +1,91 @@
 import type { ReactNode } from "react";
-import { MotionObserver } from "@krizaka/ui/motion";
-import { ThemeProvider, ThemeScript } from "@krizaka/ui/theme";
-import { SkipLink } from "@krizaka/ui/skip-link";
 import { cn } from "@krizaka/ui/cn";
-import { FamilyFooter } from "@krizaka/ui/site-footer";
-import { familyLabels } from "@krizaka/ui/sites";
-import { footerFor } from "@krizaka/org";
+import { SkipLink } from "@krizaka/ui/skip-link";
+import { ThemeProvider, ThemeScript } from "@krizaka/ui/theme";
 import { getDictionary, type Locale } from "@/lib/i18n";
-import { displayFace, monoFace, textFace } from "../fonts";
+import { guideGroups } from "@/lib/source";
+import { textFace, titleFace } from "../fonts";
 import { DocsProviders } from "./DocsProviders";
 import { I18nProvider } from "./I18nProvider";
-import { packages } from "@/lib/packages";
-import { ThemeSync } from "./SiteTheme";
-import TopBar from "./TopBar";
-import "@krizaka/ui/blocks.css";
+import SiteBar from "./SiteBar";
+import SiteFoot from "./SiteFoot";
 import "../globals.css";
 
-/* The root of one language (the two root layouts, app/(en) and app/fr, are this): the document, the Krizaka faces, the
-   theme (dark by default, persisted as `kz-theme`, no flash), the bar, the page (the home, or the documentation in
-   Fumadocs' layout — DocsShell, by the (docs) route group), the one family footer (@krizaka/ui's FamilyFooter fed by footerFor), and the motion system of @krizaka/ui. */
-export default function SiteRoot({ locale, children }: Readonly<{ locale: Locale; children: ReactNode }>) {
-  const t = getDictionary(locale);
+/** The ground of the product register (`--kz-surface-0`) in each theme, for the browser's own bar: a meta cannot read a token. */
+const GROUNDS = [
+  { scheme: "light", colour: "#fbfbfa" },
+  { scheme: "dark", colour: "#111318" },
+];
+
+/** Where the skip link leads: the content of the page, past the bar. */
+export const CONTENT = "content";
+/** The same in the documentation, past its sidebar: the id Fumadocs gives the article of a page. */
+const DOCS_CONTENT = "nd-page";
+
+type SiteRootProps = Readonly<{ locale: Locale; head?: ReactNode; children: ReactNode }>;
+
+/* The document of one language (the two root layouts, app/(en) and app/fr, are this) in the product register: its two faces, no
+   brand class, and the theme of the system unless the reader chose one (`kz-theme`, no flash). */
+export default function SiteRoot({ locale, head, children }: SiteRootProps) {
+  const { chrome } = getDictionary(locale);
   return (
     <html
       lang={locale}
-      className={cn(textFace.variable, displayFace.variable, monoFace.variable, "h-full dark")}
+      data-surface="product"
+      className={cn(textFace.variable, titleFace.variable)}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <head>
-        <ThemeScript defaultMode="dark" />
-        <meta name="theme-color" content="#0d0d0f" />
+        <ThemeScript defaultMode="system" />
+        {GROUNDS.map(({ scheme, colour }) => (
+          <meta key={scheme} name="theme-color" media={`(prefers-color-scheme: ${scheme})`} content={colour} />
+        ))}
+        {head}
       </head>
-      <body className="flex min-h-dvh flex-col antialiased">
-        <ThemeProvider defaultMode="dark">
-          <ThemeSync />
-          <I18nProvider locale={locale} messages={t}>
-            <DocsProviders>
-              <SkipLink href="#nd-page">{t.bar.skip}</SkipLink>
-              <TopBar firstPackage={packages()[0].id} />
-              {children}
-              <FamilyFooter footer={footerFor("ts")} current="ts" kind="developer" labels={familyLabels[locale]} />
-            </DocsProviders>
+      <body>
+        <ThemeProvider defaultMode="system">
+          <I18nProvider locale={locale} messages={{ chrome }}>
+            <DocsProviders>{children}</DocsProviders>
           </I18nProvider>
-          <MotionObserver />
         </ThemeProvider>
       </body>
     </html>
+  );
+}
+
+type FrameProps = Readonly<{
+  locale: Locale;
+  /** A documentation page: the wider frame of its two side columns, and its own `main` inside, after the sidebar. */
+  docs?: boolean;
+  children: ReactNode;
+}>;
+
+/** The frame of the boards around a page: the skip link, the bar, the content, the footer (see app/global-not-found.tsx for the page
+    of an unknown address, which has one per language). */
+export function Frame({ locale, docs = false, children }: FrameProps) {
+  return (
+    <>
+      <SkipLink href={`#${docs ? DOCS_CONTENT : CONTENT}`}>{getDictionary(locale).bar.skip}</SkipLink>
+      <Top locale={locale} wide={docs} />
+      {docs ? children : <main id={CONTENT}>{children}</main>}
+      <SiteFoot locale={locale} wide={docs} />
+    </>
+  );
+}
+
+/** The bar of a page, with its words and its pages. */
+export function Top({ locale, wide, lost }: Readonly<{ locale: Locale; wide?: boolean; lost?: boolean }>) {
+  const t = getDictionary(locale);
+  return (
+    <SiteBar
+      locale={locale}
+      name={t.site.name}
+      words={t.bar}
+      search={t.search}
+      guides={guideGroups(locale)}
+      wide={wide}
+      lost={lost}
+    />
   );
 }

@@ -5,11 +5,12 @@
   "license": "Apache-2.0",
   "description": "ts.krizaka.com — the documentation of Krizaka TypeScript, a static site built from the packages it documents.",
   "scripts": {
-    "gen": "node scripts/gen-packages.mjs && fumadocs-mdx",
+    "gen": "node scripts/gen-packages.mjs && node scripts/gen-example.mjs && fumadocs-mdx",
     "dev": "npm run gen && next dev",
     "build": "npm run gen && next build && node scripts/postbuild.mjs",
     "lint": "npm run gen && tsc --noEmit && krizaka-i18n check messages && node scripts/check-content.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:built": "node --test tests/built/*.test.mjs"
   },
   "dependencies": {
     "@krizaka/fonts": "^0.5.4",
@@ -34,6 +35,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "axe-core": "^4.14.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

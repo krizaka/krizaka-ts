@@ -35,8 +35,8 @@ jobs:
       test-command: |
         npm run lint
         npm test
-      # The build, then the checks that need the built site: the SEO family contract, and no horizontal overflow
-      # (360 to 1440 px, both languages, both themes; it also measures the home's hero).
+      # The build, then the checks that need the built site: the SEO family contract, the site as a visitor sees it (tests/built:
+      # register, home, 404, search), and no horizontal overflow (320 to 1440 px, both languages, both themes).
       build-command: |
         npm run build
         python3 -m http.server 3000 --directory out >/dev/null 2>&1 &
@@ -48,6 +48,7 @@ jobs:
         node ../packages/config/bin/krizaka-seo-family.mjs --base http://localhost:3000 --host https://ts.krizaka.com --types WebSite,SoftwareSourceCode --limit 60
         npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.64.1
         node_modules/.bin/playwright install --with-deps chromium
+        npm run test:built
         node scripts/check-overflow.mjs --base http://localhost:3100
       expect-files: |
         index.html

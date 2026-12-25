@@ -1,28 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { familyLabels, siteById } from "@krizaka/ui/sites";
+import { family } from "@krizaka/org";
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
-test("the bar has no family switcher and no hand-made links to other sites; the footer is the family one", () => {
-  const bar = read("app/components/TopBar.tsx");
-  assert.doesNotMatch(bar, /NavBar\.Family/, "no family switcher: krizaka.com is the only way back (krizaka-ui#485)");
-  assert.match(bar, /<NavBar\.Repo /);
-  assert.match(bar, /<NavBar\.Language\s/, "the family's language switch, not a hand-made button");
-  assert.match(bar, /<NavBar\.MobilePreferences /);
-  // at 360 px the mark, the search and the toggle fill the bar: the bar-level language switch is hidden below md (the panel has it)
-  assert.match(
-    bar,
-    /<NavBar\.Language\s[^>]*className="hidden md:inline-flex"/,
-    "the bar-level language switch is hidden on a phone",
-  );
-  assert.doesNotMatch(bar, /KRIZAKA_URL|UI_URL|JAVA_URL/);
-  assert.match(read("app/components/SiteRoot.tsx"), /current="ts"/);
+test("the bar links this site and its source only: the family is in the footer", () => {
+  const bar = read("app/components/SiteBar.tsx");
+  assert.doesNotMatch(bar, /NavBar\.Family|KRIZAKA_URL|https?:\/\//);
+  for (const part of ["Brand", "Repo", "Language", "Mobile", "MobilePreferences"])
+    assert.match(bar, new RegExp(String.raw`<NavBar\.${part}\b`), part);
+  assert.match(read("app/components/SiteFoot.tsx"), /current="ts"/);
 });
 
-test("the family data knows this site and both languages", () => {
-  assert.equal(siteById("ts").url, "https://ts.krizaka.com");
-  assert.equal(siteById("ts").repo.endsWith("krizaka-ts"), true);
-  assert.ok(familyLabels.en.descriptions.ts && familyLabels.fr.descriptions.ts);
+test("the strip reads the family table of @krizaka/org: no typed member, no typed address", () => {
+  const strip = read("app/components/FamilyStrip.tsx");
+  assert.match(strip, /import \{ family \} from "@krizaka\/org"/);
+  assert.doesNotMatch(strip, /https?:\/\//);
+  const marked = new Set(["krizaka", "sovkora", "verikora", "folioviv", "kridoc", "agents"]);
+  const shown = family.filter((member) => marked.has(member.id) || ["blog", "library"].includes(member.kind));
+  assert.equal(shown.length, 11);
+  for (const { id, urls } of shown) assert.match(urls.site ?? "", /^https:\/\//, id);
+  assert.equal(family.find((member) => member.id === "ts").urls.site, "https://ts.krizaka.com");
 });
