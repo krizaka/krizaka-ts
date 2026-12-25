@@ -9,15 +9,11 @@ import { join } from "node:path";
 import { brands } from "@krizaka/org";
 import ts from "typescript";
 
+export { publicPackages } from "./public-packages.mjs";
+
 export const SITE_URL = "https://ts.krizaka.com";
 export const REPOSITORY_URL = "https://github.com/krizaka/krizaka-ts";
 export const NPM_URL = "https://www.npmjs.com/package";
-
-/** Published packages the site does not list: a product's client is not a building block for any product. The entry goes
-    when the package leaves the repository. */
-const NOT_ON_THE_SITE = ["sovkora-client"];
-
-export const publicPackages = (dirs) => dirs.filter((dir) => !NOT_ON_THE_SITE.includes(dir));
 
 const PRODUCT_NAME = new RegExp(brands.map((brand) => brand.id).join("|"), "i");
 

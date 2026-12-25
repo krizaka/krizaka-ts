@@ -68,3 +68,11 @@ test("llms.txt links each product by its name and describes none", () => {
   const siteDescribed = brands.filter((b) => post.includes(`- [${b.commercialName}](${b.domains.site}):`));
   assert.deepEqual([...described, ...siteDescribed], []);
 });
+
+test("no message the pages carry names a product", () => {
+  // the whole dictionary is embedded in every page, so a message no page shows is published all the same
+  assert.deepEqual(
+    ["en", "fr"].filter((locale) => namesProduct(read(SITE, "messages", `${locale}.json`))),
+    [],
+  );
+});

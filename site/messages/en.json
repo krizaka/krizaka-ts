@@ -58,9 +58,6 @@
     "resilience": {
       "hook": "One timeout, one jittered retry that honours Retry-After, and one circuit breaker for every product client."
     },
-    "sovkora-client": {
-      "hook": "One Sovkora client for the TypeScript products: start a run, read its status and outputs, typed errors, a time limit and a circuit breaker."
-    },
     "webhooks": {
       "hook": "Signed, idempotent webhooks, both ways: delivered with retries, verified and applied once."
     },
