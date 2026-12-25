@@ -42,7 +42,7 @@ export function getMdxComponents(locale: Locale): MDXComponents {
                   </a>
                 </th>
                 <td>{t.packages[p.id as keyof typeof t.packages]?.hook}</td>
-                <td>{p.version ? <a href={npmPackageUrl(p.name)}>{p.version}</a> : t.home.packages.unpublished}</td>
+                <td>{p.version ? <a href={npmPackageUrl(p.name)}>{p.version}</a> : t.docs.facts.unpublished}</td>
               </tr>
             ))}
           </tbody>

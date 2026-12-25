@@ -3,35 +3,31 @@
     "name": "Krizaka TypeScript",
     "tagline": "The TypeScript backend building blocks of every Krizaka product.",
     "description": "Krizaka TypeScript — TypeScript backend building blocks published on npm under @krizaka: accounts, settings, API keys, webhooks, organization and the weekly brief. Documentation generated from the packages.",
-    "project": "A Krizaka open-source project",
-    "home": "Krizaka TypeScript"
+    "project": "A Krizaka open-source project"
   },
   "bar": {
     "aria": "Main navigation",
+    "skip": "Skip to the content",
+    "start": "Get started",
     "packages": "Packages",
     "githubAria": "Krizaka TypeScript on GitHub",
     "theme": "Theme",
-    "toLight": "Switch to the light theme",
-    "toDark": "Switch to the dark theme",
     "language": "Language",
-    "switchLanguage": "Passer en français",
-    "languageShort": "FR",
-    "search": "Search",
-    "searchAria": "Search the documentation",
-    "menu": "Menu",
-    "skip": "Skip to the content",
-    "start": "Get started",
-    "preferences": "Preferences",
-    "home": "Krizaka TypeScript"
+    "open": "Open the menu",
+    "close": "Close the menu",
+    "preferences": "Preferences"
+  },
+  "search": {
+    "label": "Search the documentation",
+    "placeholder": "Search the docs",
+    "empty": "No results found"
   },
   "notFound": {
-    "title": "Page not found",
+    "title": "Page not found.",
     "body": "This page does not exist in the Krizaka TypeScript documentation.",
     "back": "Back to the documentation"
   },
   "chrome": {
-    "search": "Search the docs",
-    "searchNoResults": "No results found",
     "onThisPage": "On this page",
     "noHeadings": "No headings",
     "nextPage": "Next",
@@ -41,9 +37,16 @@
     "openSidebar": "Open the sidebar",
     "closeSidebar": "Close the sidebar",
     "collapseSidebar": "Collapse the sidebar",
-    "openSearch": "Open the search",
-    "closeSearch": "Close the search",
     "lastUpdated": "Last updated on"
+  },
+  "footer": {
+    "aria": "Footer",
+    "family": "Krizaka family",
+    "own": "This site",
+    "blog": "Blog",
+    "source": "Source",
+    "license": "{license} licence",
+    "npm": "npm"
   },
   "packages": {
     "auth": {
@@ -175,69 +178,29 @@
     "metaTitle": "Krizaka TypeScript — TypeScript backend building blocks",
     "metaDescription": "Accounts, settings, API keys, webhooks, organization and the weekly brief: TypeScript building blocks written once, tested on a real PostgreSQL, published on npm under @krizaka.",
     "hero": {
-      "eyebrow": "Krizaka TypeScript · open source",
-      "title": "The TypeScript backend building blocks behind every Krizaka product",
-      "lead": "Accounts, settings, API keys, webhooks — written once, tested on a real PostgreSQL, published on npm. A product installs a package and writes only what is its own.",
-      "start": "Get started",
-      "packages": "See the packages"
+      "promise": "Install a package.",
+      "result": "Write only what is your own.",
+      "lead": "Accounts, settings, API keys, webhooks: TypeScript backend building blocks written once, tested on a real PostgreSQL, published on npm.",
+      "stage": "In development.",
+      "release": "The {count} packages are on npm, each at its own version.",
+      "action": "Install a package"
     },
-    "proofs": {
-      "packages": "packages on npm",
-      "exports": "exported names",
-      "license": "licence",
-      "node": "runtime"
+    "install": {
+      "orLater": "{version} or later"
     },
-    "pillars": {
-      "eyebrow": "Why",
-      "title": "One implementation, no copies",
-      "lead": "What every product used to rewrite lives in one place, with one author and one release.",
-      "ports": {
-        "title": "Ports, not frameworks",
-        "text": "No framework, no vendor SDK, no environment variable, no ambient clock: a package asks for a store, a mailer, a clock — you pass them in."
-      },
-      "proven": {
-        "title": "Tested on the real thing",
-        "text": "Where a package stores, its integration test runs on PostgreSQL, and a store ships a contract kit that every adapter runs."
-      },
-      "released": {
-        "title": "Versioned, published, readable",
-        "text": "Each package has its own version and changelog (Changesets) on npm; this site is generated from the same files, at every change."
-      }
+    "example": {
+      "title": "An example, taken from a test.",
+      "lead": "A database is a function: you pass your own connection, the package has no client of its own.",
+      "source": "The test it comes from ({package}, {file})"
     },
     "packages": {
-      "eyebrow": "Packages",
-      "title": "{count} packages, one npm scope",
+      "title": "{count} packages, one npm scope.",
       "lead": "Each page has the install command, the README, every exported name and the changelog.",
-      "published": "{version} on npm",
-      "unpublished": "Not on npm yet",
-      "details": "Read the package",
-      "hookLabel": "What it is"
-    },
-    "go": {
-      "eyebrow": "Go further",
-      "title": "Source, registry, the rest of the family",
-      "source": {
-        "title": "Source on GitHub",
-        "text": "Apache-2.0. Issues and pull requests welcome."
-      },
-      "npm": {
-        "title": "npm",
-        "text": "The packages under @krizaka, published from CI."
-      },
-      "java": {
-        "title": "Krizaka Java",
-        "text": "The same blocks for Spring Boot, from our own Maven repository."
-      },
-      "ui": {
-        "title": "Krizaka UI",
-        "text": "Components, tokens, icons and charts — web and React Native."
-      }
+      "note": "Versions read from npm when the site is built."
     },
     "closing": {
-      "title": "Install a package",
-      "body": "From an empty project to an account, a settings registry or signed webhooks — one package at a time.",
-      "packages": "Browse the packages",
-      "source": "Source on GitHub"
+      "title": "Install a package.",
+      "lead": "From an empty project to an account, a settings registry or signed webhooks: one package at a time."
     }
   },
   "start": {

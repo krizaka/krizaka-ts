@@ -3,35 +3,31 @@
     "name": "Krizaka TypeScript",
     "tagline": "Les briques backend TypeScript de chaque produit Krizaka.",
     "description": "Krizaka TypeScript — des briques backend TypeScript publiées sur npm sous @krizaka : comptes, réglages, clés d’API, webhooks, organisation et bilan hebdomadaire. Documentation générée depuis les paquets.",
-    "project": "Un projet open source de Krizaka",
-    "home": "Krizaka TypeScript"
+    "project": "Un projet open source de Krizaka"
   },
   "bar": {
     "aria": "Navigation principale",
+    "skip": "Aller au contenu",
+    "start": "Démarrer",
     "packages": "Paquets",
     "githubAria": "Krizaka TypeScript sur GitHub",
     "theme": "Thème",
-    "toLight": "Passer au thème clair",
-    "toDark": "Passer au thème sombre",
     "language": "Langue",
-    "switchLanguage": "Switch to English",
-    "languageShort": "EN",
-    "search": "Rechercher",
-    "searchAria": "Rechercher dans la documentation",
-    "menu": "Menu",
-    "skip": "Aller au contenu",
-    "start": "Démarrer",
-    "preferences": "Préférences",
-    "home": "Krizaka TypeScript"
+    "open": "Ouvrir le menu",
+    "close": "Fermer le menu",
+    "preferences": "Préférences"
+  },
+  "search": {
+    "label": "Rechercher dans la documentation",
+    "placeholder": "Rechercher dans la doc",
+    "empty": "Aucun résultat"
   },
   "notFound": {
-    "title": "Page introuvable",
+    "title": "Page introuvable.",
     "body": "Cette page n’existe pas dans la documentation de Krizaka TypeScript.",
     "back": "Retour à la documentation"
   },
   "chrome": {
-    "search": "Rechercher dans la doc",
-    "searchNoResults": "Aucun résultat",
     "onThisPage": "Sur cette page",
     "noHeadings": "Aucun titre",
     "nextPage": "Suivant",
@@ -41,9 +37,16 @@
     "openSidebar": "Ouvrir le menu latéral",
     "closeSidebar": "Fermer le menu latéral",
     "collapseSidebar": "Replier le menu latéral",
-    "openSearch": "Ouvrir la recherche",
-    "closeSearch": "Fermer la recherche",
     "lastUpdated": "Mis à jour le"
+  },
+  "footer": {
+    "aria": "Pied de page",
+    "family": "Famille Krizaka",
+    "own": "Ce site",
+    "blog": "Blogue",
+    "source": "Code source",
+    "license": "Licence {license}",
+    "npm": "npm"
   },
   "packages": {
     "auth": {
@@ -175,69 +178,29 @@
     "metaTitle": "Krizaka TypeScript — les briques backend TypeScript",
     "metaDescription": "Comptes, réglages, clés d’API, webhooks, organisation et bilan hebdomadaire : des briques TypeScript écrites une fois, testées sur un vrai PostgreSQL, publiées sur npm sous @krizaka.",
     "hero": {
-      "eyebrow": "Krizaka TypeScript · open source",
-      "title": "Les briques backend TypeScript derrière chaque produit Krizaka",
-      "lead": "Comptes, réglages, clés d’API, webhooks — écrits une fois, testés sur un vrai PostgreSQL, publiés sur npm. Un produit installe un paquet et n’écrit que ce qui lui est propre.",
-      "start": "Commencer",
-      "packages": "Voir les paquets"
+      "promise": "Installez un paquet.",
+      "result": "N’écrivez que ce qui vous est propre.",
+      "lead": "Comptes, réglages, clés d’API, webhooks : des briques backend TypeScript écrites une fois, testées sur un vrai PostgreSQL, publiées sur npm.",
+      "stage": "En développement.",
+      "release": "Les {count} paquets sont sur npm, chacun à sa propre version.",
+      "action": "Installer un paquet"
     },
-    "proofs": {
-      "packages": "paquets sur npm",
-      "exports": "noms exportés",
-      "license": "licence",
-      "node": "exécution"
+    "install": {
+      "orLater": "{version} ou plus récent"
     },
-    "pillars": {
-      "eyebrow": "Pourquoi",
-      "title": "Une seule implémentation, aucune copie",
-      "lead": "Ce que chaque produit réécrivait vit au même endroit, avec un seul auteur et une seule version.",
-      "ports": {
-        "title": "Des ports, pas des frameworks",
-        "text": "Ni framework, ni SDK de fournisseur, ni variable d’environnement, ni horloge cachée : un paquet demande un stockage, un courriel, une horloge — vous les passez."
-      },
-      "proven": {
-        "title": "Testé pour de vrai",
-        "text": "Quand un paquet stocke, son test d’intégration tourne sur PostgreSQL, et un stockage livre un kit de contrat que chaque adaptateur exécute."
-      },
-      "released": {
-        "title": "Versionné, publié, lisible",
-        "text": "Chaque paquet a sa version et son journal (Changesets) sur npm ; ce site est généré à partir des mêmes fichiers, à chaque changement."
-      }
+    "example": {
+      "title": "Un exemple, tiré d’un test.",
+      "lead": "Une base de données est une fonction : vous passez votre connexion, le paquet n’a pas de client à lui.",
+      "source": "Le test dont il est tiré ({package}, {file})"
     },
     "packages": {
-      "eyebrow": "Paquets",
-      "title": "{count} paquets, une portée npm",
+      "title": "{count} paquets, une portée npm.",
       "lead": "Chaque page a la commande d’installation, le README, chaque nom exporté et le journal des versions.",
-      "published": "{version} sur npm",
-      "unpublished": "Pas encore sur npm",
-      "details": "Lire le paquet",
-      "hookLabel": "Ce que c’est"
-    },
-    "go": {
-      "eyebrow": "Aller plus loin",
-      "title": "Code source, registre, le reste de la famille",
-      "source": {
-        "title": "Code source sur GitHub",
-        "text": "Apache-2.0. Issues et pull requests bienvenues."
-      },
-      "npm": {
-        "title": "npm",
-        "text": "Les paquets sous @krizaka, publiés depuis la CI."
-      },
-      "java": {
-        "title": "Krizaka Java",
-        "text": "Les mêmes briques pour Spring Boot, depuis notre propre dépôt Maven."
-      },
-      "ui": {
-        "title": "Krizaka UI",
-        "text": "Composants, jetons, icônes et graphiques — web et React Native."
-      }
+      "note": "Versions lues sur npm à la construction du site."
     },
     "closing": {
-      "title": "Installez un paquet",
-      "body": "D’un projet vide à un compte, un registre de réglages ou des webhooks signés — un paquet à la fois.",
-      "packages": "Parcourir les paquets",
-      "source": "Code source sur GitHub"
+      "title": "Installez un paquet.",
+      "lead": "D’un projet vide à un compte, un registre de réglages ou des webhooks signés : un paquet à la fois."
     }
   },
   "start": {

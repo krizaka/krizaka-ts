@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 
-/* One footer, one contentinfo: @krizaka/ui's FamilyFooter fed by footerFor("ts") of @krizaka/org, rendered once by the
-   root after the page. A local footer (SiteFooter, FamilyFooterView, a hand-typed <footer>, a typed URL or social) never comes back. */
+/* One footer (SiteFoot): the library's SiteFooter, whose legal line, legal links and social accounts are @krizaka/org's. The built
+   pages are read by built/register.test.mjs; this keeps a second footer, or a typed address, out of the sources. */
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const walk = (dir) =>
   readdirSync(new URL(`../${dir}/`, import.meta.url)).flatMap((name) => {
@@ -11,23 +11,35 @@ const walk = (dir) =>
     return statSync(new URL(`../${rel}`, import.meta.url)).isDirectory() ? walk(rel) : [rel];
   });
 
-test("the root renders FamilyFooter once, from footerFor('ts'), after the page", () => {
-  const root = read("app/components/SiteRoot.tsx");
-  assert.equal(root.match(/<FamilyFooter\b/g)?.length, 1);
-  assert.match(root, /footer=\{footerFor\("ts"\)\}/);
-  assert.match(root, /current="ts"/);
-  assert.match(root, /kind="developer"/);
-  assert.ok(root.indexOf("{children}") < root.indexOf("<FamilyFooter"));
-  assert.doesNotMatch(root, /<DocsLayout/, "the sidebar belongs to the documentation, not to the home");
+test("the frame renders the footer once, after the page", () => {
+  const frame = read("app/components/SiteRoot.tsx");
+  assert.equal(frame.match(/<SiteFoot\b/g)?.length, 1);
+  const content = frame.indexOf("<main id={CONTENT}>{children}</main>");
+  assert.ok(content > 0 && content < frame.indexOf("<SiteFoot"));
+  assert.doesNotMatch(frame, /<DocsLayout/, "the sidebar belongs to the documentation, not to the home");
 });
 
-test("no local footer: no footer component, no <footer>, no typed social", () => {
-  assert.equal(existsSync(new URL("../app/components/SiteFooter.tsx", import.meta.url)), false);
-  assert.equal(existsSync(new URL("../app/components/FamilyFooterView.tsx", import.meta.url)), false);
-  const offenders = walk("app")
-    .filter((f) => /\.tsx?$/.test(f) && !/SiteRoot\.tsx$/.test(f))
-    .filter((f) =>
-      /<FamilyFooter\b|<SiteFooter\b|<footer\b|linkedin\.com|instagram\.com|facebook\.com|youtube\.com/.test(read(f)),
-    );
-  assert.deepEqual(offenders, []);
+test("the legal line and the social accounts are the ones of @krizaka/org", () => {
+  const footer = read("app/components/SiteFoot.tsx");
+  for (const source of [
+    "org.company.legalName",
+    "org.company.neq",
+    "org.company.city",
+    "org.footer.legal",
+    "org.links.social",
+  ])
+    assert.ok(footer.includes(source), source);
+});
+
+test("no second footer and no typed social account", () => {
+  const sources = walk("app").filter((f) => /\.tsx?$/.test(f));
+  const footers = sources.filter((f) =>
+    /<FamilyFooter\b|<SiteFooter\b|<footer\b|@krizaka\/ui\/site-footer/.test(read(f)),
+  );
+  assert.deepEqual(footers, ["app/components/SiteFoot.tsx"]);
+  const typed = /linkedin\.com|instagram\.com|facebook\.com|youtube\.com/;
+  assert.deepEqual(
+    sources.filter((f) => typed.test(read(f))),
+    [],
+  );
 });

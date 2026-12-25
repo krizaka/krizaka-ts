@@ -1,181 +1,134 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
-import {
-  BookmarkIcon,
-  ClockIcon,
-  ExternalIcon,
-  ForwardIcon,
-  GlobeIcon,
-  LinkIcon,
-  PackIcon,
-  SettingsIcon,
-  ShieldIcon,
-  StudioIcon,
-  UserIcon,
-} from "@krizaka/icons";
 import { Button } from "@krizaka/ui/button";
-import { ArgumentCard } from "@krizaka/ui/argument-card";
-import { CardGrid } from "@krizaka/ui/card-grid";
-import { CtaPanel } from "@krizaka/ui/cta-panel";
-import { LinkCard } from "@krizaka/ui/link-card";
+import { CodeBlock } from "@krizaka/ui/code-block";
+import { DescriptionList, type DescriptionItem } from "@krizaka/ui/description-list";
 import { Section } from "@krizaka/ui/page";
 import { PageHero } from "@krizaka/ui/page-hero";
-import { SpecimenTag } from "@krizaka/ui/specimen-tag";
-import { format, getDictionary, localizedPath, type Locale } from "@/lib/i18n";
+import example from "@/lib/generated/example.json";
+import { asked } from "@/lib/guide";
+import { factsOf, packagesOf, stateOf } from "@/lib/home";
+import { format, getDictionary, localizedPath, type Locale, type TranslationDictionary } from "@/lib/i18n";
 import { HERO_PACKAGE } from "@/lib/install";
 import { packages } from "@/lib/packages";
-import { JAVA_URL, NPM_ORG_URL, REPOSITORY_URL, UI_URL, npmPackageUrl } from "@/lib/site";
+import { REPOSITORY_URL } from "@/lib/site";
 import InstallTabs from "./InstallTabs";
+import PackageRows from "./PackageRows";
+import { Sentences, Split, State } from "./parts";
+import { Frame } from "./SiteRoot";
 
-/* The home of ts.krizaka.com: a hero (the promise, and beside it the install command of the foundation package in each
-   package manager, one frame), its facts as a specimen tag under the actions, why (three pillars), the packages (one card
-   each, from the generated data), the ways on. Every figure is data (the packages and npm); every word is a message. */
+/* The home of ts.krizaka.com, as on the boards: the promise and the state of the library, the line that installs a package with its
+   facts, an example that is a test's own lines, the public packages, what a package asks (the guide's own lines), the way in. Every
+   word is a message or the guide's; every figure is read (lib/home.ts). */
 
-const ICONS: Record<string, typeof PackIcon> = {
-  auth: ShieldIcon,
-  settings: SettingsIcon,
-  "api-keys": LinkIcon,
-  webhooks: ForwardIcon,
-  organize: BookmarkIcon,
-  brief: ClockIcon,
-};
+type Words = TranslationDictionary["home"];
+
+/** The room above and under the hero, by the knobs of `PageHero`. */
+const HERO_ROOM = { "--kz-hero-top": "clamp(2.5rem, 7vw, 5rem)", "--kz-hero-bottom": "0.5rem" } as CSSProperties;
+
+/** The one action of the page, the same in the hero and at the end. */
+function Start({ locale, label }: Readonly<{ locale: Locale; label: string }>) {
+  return (
+    <Button asChild variant="primary" size="lg" className="justify-self-start">
+      <Link href={localizedPath(locale, "/start")}>{label}</Link>
+    </Button>
+  );
+}
+
+function Hero({ locale, words, state }: Readonly<{ locale: Locale; words: Words["hero"]; state: readonly string[] }>) {
+  return (
+    <PageHero
+      className="lib-hero"
+      backdrop="none"
+      style={HERO_ROOM}
+      title={
+        <>
+          <span className="block">{words.promise}</span> <span className="block">{words.result}</span>
+        </>
+      }
+      aside={
+        <div className="grid max-w-120 gap-4">
+          <p className="m-0 text-body-lg text-fg-secondary">{words.lead}</p>
+          <State sentences={state} />
+          <Start locale={locale} label={words.action} />
+        </div>
+      }
+    />
+  );
+}
+
+/** The line to copy, and beside it what the build read of that package. */
+function InstallLine({
+  locale,
+  label,
+  facts,
+}: Readonly<{ locale: Locale; label: string; facts: readonly DescriptionItem[] }>) {
+  return (
+    <Section aria-labelledby="install" spacing="sm">
+      <h2 id="install" className="sr-only">
+        {label}
+      </h2>
+      <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]" data-block="install">
+        <div className="min-w-0">
+          <InstallTabs names={HERO_PACKAGE} locale={locale} />
+        </div>
+        {/* Gap 13 (krizaka-internal#8090): DescriptionList has one size, made for a details panel; the pairs take the page's reading sizes. */}
+        <DescriptionList
+          aria-label={HERO_PACKAGE}
+          className="gap-0 self-start divide-y divide-border-default border-y border-border-default [&>div]:py-3.5 [&_dd]:mt-1 [&_dd]:text-body-lg [&_dt]:text-body-sm"
+          items={facts}
+        />
+      </div>
+    </Section>
+  );
+}
+
+/** The lines of the test, linked to where they are at the commit being built (scripts/gen-example.mjs). */
+function Example({ words, copy }: Readonly<{ words: Words["example"]; copy: TranslationDictionary["install"] }>) {
+  const source = `${REPOSITORY_URL}/blob/${example.commit}/${example.path}#L${example.first}-L${example.last}`;
+  return (
+    <Split id="example" title={words.title} lead={words.lead}>
+      <figure className="m-0">
+        <CodeBlock
+          code={example.code}
+          language="ts"
+          file={example.file}
+          copyLabel={copy.copy}
+          copiedLabel={copy.copied}
+        />
+        <figcaption className="mt-3 max-w-[70ch] text-caption text-fg-secondary">
+          <a href={source} className="text-accent-text underline underline-offset-2 hover:text-fg">
+            {format(words.source, { package: example.package, file: example.file })}
+          </a>
+        </figcaption>
+      </figure>
+    </Split>
+  );
+}
 
 export default function Home({ locale }: Readonly<{ locale: Locale }>) {
-  const dict = getDictionary(locale);
-  const t = dict.home;
-  const path = (p: string) => localizedPath(locale, p);
-  const all = packages();
-  const first = all[0];
-  const licenses = [...new Set(all.map((p) => p.license))];
-  const nodes = [...new Set(all.map((p) => p.node).filter((n): n is string => Boolean(n)))];
-
-  const pillars = [
-    { id: "ports", size: "lg", icon: <PackIcon size={22} />, ...t.pillars.ports },
-    { id: "proven", size: "md", icon: <StudioIcon size={22} />, ...t.pillars.proven },
-    { id: "released", size: "md", icon: <UserIcon size={22} />, ...t.pillars.released },
-  ] as const;
-
+  const dictionary = getDictionary(locale);
+  const { hero, example: exampleWords, closing } = dictionary.home;
+  const listed = packages();
+  const state = stateOf(hero, listed);
+  const { title, lead, note, columns, rows } = packagesOf(dictionary, listed, locale);
+  const { title: asksTitle, lines } = asked(locale);
   return (
-    <main id="nd-page" className="jh-home">
-      <div>
-        <PageHero
-          eyebrow={t.hero.eyebrow}
-          title={t.hero.title}
-          lead={t.hero.lead}
-          aside={<InstallTabs names={HERO_PACKAGE} locale={locale} />}
-        >
-          <div className="jh-actions">
-            <Button asChild variant="primary" size="lg">
-              <Link href={path("/start")}>
-                {t.hero.start} <ForwardIcon size={16} aria-hidden />
-              </Link>
-            </Button>
-            <Button asChild variant="secondary" size="lg">
-              <a href="#packages">{t.hero.packages}</a>
-            </Button>
-          </div>
-          <SpecimenTag
-            className="jh-facts"
-            fields={[
-              { label: t.proofs.packages, value: String(all.filter((p) => p.version).length) },
-              { label: t.proofs.license, value: licenses.join(" · ") },
-              ...(nodes.length === 1
-                ? [{ label: t.proofs.node, value: <span className="jh-mono">Node {nodes[0]}</span> }]
-                : []),
-            ]}
-          />
-        </PageHero>
-
-        <Section id="features" eyebrow={t.pillars.eyebrow} title={t.pillars.title} lead={t.pillars.lead} reveal>
-          <ul className="kz-tpl-bento">
-            {pillars.map((f) => (
-              <li key={f.id} data-size={f.size} data-reveal="">
-                <span className="kz-block-icon" aria-hidden>
-                  {f.icon}
-                </span>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section
-          id="packages"
-          eyebrow={t.packages.eyebrow}
-          title={format(t.packages.title, { count: String(all.length) })}
-          lead={t.packages.lead}
-          reveal
-          divider
-        >
-          <CardGrid min={290} columns={3}>
-            {all.map((p) => {
-              const Icon = ICONS[p.id] ?? PackIcon;
-              return (
-                <ArgumentCard
-                  key={p.id}
-                  id={`package-${p.id}`}
-                  icon={<Icon size={22} aria-hidden />}
-                  title={p.name}
-                  meta={p.node ? `Node ${p.node}` : undefined}
-                  hook={{ label: t.packages.hookLabel, text: dict.packages[p.id as keyof typeof dict.packages].hook }}
-                  facts={[
-                    p.version
-                      ? {
-                          label: format(t.packages.published, { version: p.version }),
-                          tone: "ok",
-                          href: npmPackageUrl(p.name),
-                        }
-                      : { label: t.packages.unpublished, tone: "wip" },
-                  ]}
-                  more={{ href: path(`/${p.id}`), label: t.packages.details }}
-                  linkAs={Link}
-                />
-              );
-            })}
-          </CardGrid>
-        </Section>
-
-        <Section id="go" eyebrow={t.go.eyebrow} title={t.go.title} reveal divider>
-          <CardGrid min={260} columns={3}>
-            <LinkCard
-              href={REPOSITORY_URL}
-              icon={<BookmarkIcon size={22} aria-hidden />}
-              title={t.go.source.title}
-              description={t.go.source.text}
-            />
-            <LinkCard
-              href={NPM_ORG_URL}
-              icon={<PackIcon size={22} aria-hidden />}
-              title={t.go.npm.title}
-              description={t.go.npm.text}
-            />
-            <LinkCard
-              href={JAVA_URL}
-              icon={<StudioIcon size={22} aria-hidden />}
-              title={t.go.java.title}
-              description={t.go.java.text}
-            />
-            <LinkCard
-              href={UI_URL}
-              icon={<GlobeIcon size={22} aria-hidden />}
-              title={t.go.ui.title}
-              description={t.go.ui.text}
-            />
-          </CardGrid>
-        </Section>
-        <Section spacing="sm" aria-labelledby="home-closing">
-          <CtaPanel id="home-closing" title={t.closing.title} body={t.closing.body} reveal>
-            <Button asChild variant="primary" size="lg">
-              <Link href={path(`/${first.id}`)}>{t.closing.packages}</Link>
-            </Button>
-            <Button asChild variant="secondary" size="lg">
-              <a href={REPOSITORY_URL}>
-                {t.closing.source} <ExternalIcon size={16} aria-hidden />
-              </a>
-            </Button>
-          </CtaPanel>
-        </Section>
-      </div>
-    </main>
+    <Frame locale={locale}>
+      <Hero locale={locale} words={hero} state={state} />
+      <InstallLine locale={locale} label={dictionary.install.label} facts={factsOf(dictionary, listed)} />
+      <Example words={exampleWords} copy={dictionary.install} />
+      <Section id="packages" title={title} lead={lead}>
+        <PackageRows title={title} columns={columns} rows={rows} />
+        <p className="mt-4 mb-0 max-w-[70ch] text-caption text-fg-secondary">{note}</p>
+      </Section>
+      <Split id="asks" title={asksTitle}>
+        <Sentences rows={lines} label={asksTitle} />
+      </Split>
+      <Section id="next" title={closing.title} lead={closing.lead}>
+        <Start locale={locale} label={hero.action} />
+        <State sentences={state} className="mt-5" />
+      </Section>
+    </Frame>
   );
 }

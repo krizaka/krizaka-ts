@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* No horizontal overflow, measured in a real browser (Playwright) on the built site, at every width people read it at
-   (phone 360 to desktop 1440), in both languages and both themes. A page overflows when the document is wider than the
+   (phone 320 to desktop 1440), in both languages and both themes. A page overflows when the document is wider than the
    window, or when a visible element sticks out of it without sitting in a scroller made for that (a code block, a table).
    The home is the page that must never overflow; the documentation pages are checked too.
 
@@ -10,10 +10,9 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { HERO_WIDTHS, heroProblems } from "./check-hero.mjs";
 
 /** The widths the site is read at, from the narrowest phone to a wide desktop. */
-export const WIDTHS = [360, 390, 768, 1024, 1440];
+export const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440];
 /** The pages checked: the home in both languages first, then the first guide and a package page. */
 export const PAGES = ["/", "/fr/", "/start/", "/fr/start/", "/auth/", "/fr/auth/", "/api-keys/"];
 export const THEMES = ["dark", "light"];
@@ -59,7 +58,6 @@ async function checkPage(page, { base, path, width, theme, shots }) {
   await page.evaluate(() => document.fonts.ready);
   const issues = await page.evaluate(measure);
   const isHome = path === "/" || path === "/fr/";
-  if (isHome && HERO_WIDTHS.includes(width)) issues.push(...(await heroProblems(page)));
   if (shots && isHome && (width === 390 || width === 1440)) {
     await page.screenshot({ path: `${shots}/home${path === "/" ? "" : "-fr"}-${width}-${theme}.png`, fullPage: true });
   }
