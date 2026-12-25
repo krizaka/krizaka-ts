@@ -2,6 +2,6 @@
 
 /** Published packages the site does not list: a product's client is not a building block for any product. The entry goes
     when the package leaves the repository. */
-const NOT_ON_THE_SITE = ["sovkora-client"];
+const NOT_ON_THE_SITE = new Set(["sovkora-client"]);
 
-export const publicPackages = (dirs) => dirs.filter((dir) => !NOT_ON_THE_SITE.includes(dir));
+export const publicPackages = (dirs) => dirs.filter((dir) => !NOT_ON_THE_SITE.has(dir));
