@@ -1,11 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brands } from "@krizaka/org";
 import { checkContent, repositoryPackages } from "../scripts/check-content.mjs";
+import { namesProduct, publicPackages } from "../scripts/packages-lib.mjs";
 
 const SITE = new URL("..", import.meta.url).pathname;
+const DOCS = join(SITE, "content", "docs");
+const read = (...path) => readFileSync(join(...path), "utf8");
+const listed = () => publicPackages(repositoryPackages());
+const pages = () => readdirSync(DOCS).filter((file) => file.endsWith(".mdx"));
+/** The organisation's package is the exception: the products' public names are its data. */
+const generic = () => listed().filter((id) => id !== "org");
+
+/* The two forms a person was named in, written so that this public test holds no name. */
+const PERSON = [/Thanks \[@/, /\b\p{Lu}\p{Ll}+, \d{4}-\d{2}-\d{2}\)/u, /\b\p{Lu}\p{Ll}+['’]s call\b/u];
+const namesPerson = (text) => PERSON.some((form) => form.test(text));
 
 test("every package of the repository has its pages, its meta entry and its one line, in both languages (after `npm run gen`)", () => {
   assert.ok(repositoryPackages().length >= 6);
@@ -22,4 +34,37 @@ test("a package without a page fails the check", () => {
   assert.ok(errors.some((e) => /ghost\.mdx: missing/.test(e)));
   assert.ok(errors.some((e) => /does not list ghost/.test(e)));
   assert.ok(errors.some((e) => /packages\.ghost\.hook/.test(e)));
+});
+
+test("every public package has its pages and no other package has one", () => {
+  const expected = ["start", ...listed()].flatMap((id) => [`${id}.mdx`, `${id}.fr.mdx`]);
+  assert.deepEqual(pages().sort(), expected.sort());
+});
+
+test("no package README names a product", () => {
+  const named = generic().filter((id) => namesProduct(read(SITE, "..", "packages", id, "README.md")));
+  assert.deepEqual(named, []);
+});
+
+test("no export summary names a product", () => {
+  const { packages } = JSON.parse(read(SITE, "lib", "generated", "packages.json"));
+  const named = packages
+    .filter((p) => generic().includes(p.id))
+    .flatMap((p) => [...p.exports, ...p.subpaths.flatMap((s) => s.exports)].map((e) => ({ ...e, id: p.id })))
+    .filter((e) => namesProduct(e.summary))
+    .map((e) => `${e.id}: ${e.name}`);
+  assert.deepEqual(named, []);
+});
+
+test("no package page names a person", () => {
+  assert.ok(namesPerson("(Someone, 2026-01-01)") && namesPerson("is Someone's call") && namesPerson("Thanks [@x](y)!"));
+  const named = pages().filter((file) => namesPerson(read(DOCS, file)));
+  assert.deepEqual(named, []);
+});
+
+test("llms.txt links each product by its name and describes none", () => {
+  const post = read(SITE, "scripts", "postbuild.mjs");
+  const described = brands.filter((b) => post.includes(`- [${b.commercialName}](${b.domains.dev}):`));
+  const siteDescribed = brands.filter((b) => post.includes(`- [${b.commercialName}](${b.domains.site}):`));
+  assert.deepEqual([...described, ...siteDescribed], []);
 });

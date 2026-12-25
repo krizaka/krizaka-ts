@@ -48,7 +48,7 @@ export class SignupInvitationError extends Error {
   }
 }
 
-/** An entitlement the invitation carries, opaque to the library (Verikora: `{ kind: "coupon", ref: "<pilot code>" }`). Set by the inviter, never read from the client at redemption. */
+/** An entitlement the invitation carries, opaque to the library (for instance `{ kind: "coupon", ref: "<pilot code>" }`). Set by the inviter, never read from the client at redemption. */
 export interface SignupGrant {
   kind: string;
   ref: string;

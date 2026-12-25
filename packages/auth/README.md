@@ -11,8 +11,8 @@ const accounts = dbAccounts({
   query,
   transaction,
   mail,
-  baseUrl: "https://www.folioviv.com",
-  product: "Folioviv",
+  baseUrl: "https://www.acme.example",
+  product: "Acme",
   tokenPrefix: "ae",
   passwords: { hash, verify },
   tokenHash,
@@ -60,8 +60,8 @@ import { createFederatedSignIn, dbIdentityLinks, identityLinksSchema, usersIdent
 
 emitMigration(identityLinksSchema, 1, { tables: { accounts: "accounts" } }); // once, in your migrations (idempotent): (issuer, subject) → account
 const federation = usersIdentityProvider({
-  baseUrl: "https://auth.dev.folioviv.com",
-  appUrl: "https://dev.folioviv.com",
+  baseUrl: "https://auth.dev.acme.example",
+  appUrl: "https://dev.acme.example",
   fetch,
 });
 const signIn = createFederatedSignIn({ links: dbIdentityLinks(query), accounts: { findByEmail, create }, clock });
@@ -80,7 +80,7 @@ In the product's `proxy.ts` (Web `Request`/`Response`, no framework): `landingRe
 
 ## Sessions, passwords, addresses and the administration's locks
 
-What Verikora and Folioviv each copied (`password.ts`, `client-ip.ts`, `session.ts`, the admin gate of `access.ts`) is here once. Each piece is a function of its inputs: the product reads its environment and its framework, and passes values.
+Each piece is a function of its inputs: the product reads its environment and its framework, and passes values.
 
 ```ts
 import {
@@ -117,9 +117,9 @@ const ip = clientIp(request.headers, {
   trustedProxyHops: env.ABUSE_TRUSTED_PROXY_HOPS,
 });
 const { token, expires } = await sessions.create(account.id, { ip, userAgent: request.headers.get("user-agent") });
-cookies().set(sessionCookie(token, expires, { name: "verikora_session", secure: production }));
+cookies().set(sessionCookie(token, expires, { name: "acme_session", secure: production }));
 
-const session = await sessions.resolve(sessionTokenOf(request.headers, { cookie: "verikora_session" })); // bearer of a native app, else the cookie
+const session = await sessions.resolve(sessionTokenOf(request.headers, { cookie: "acme_session" })); // bearer of a native app, else the cookie
 const verdict = requireAdmin({
   session,
   ip,

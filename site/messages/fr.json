@@ -170,7 +170,8 @@
       "source": "Code source"
     },
     "changelog": {
-      "title": "Journal des versions"
+      "title": "Journal des versions",
+      "full": "Certaines entrées ne sont pas reprises ici : lire le journal complet"
     }
   },
   "home": {
