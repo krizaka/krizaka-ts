@@ -1,5 +1,21 @@
 # @krizaka/payments
 
+## 0.9.0
+
+### Minor Changes
+
+- f0f286e: `secretKeyMode(secretKey)`: the one function that tells the mode of a processor key. Test mode is recognised by its prefix
+  (`sk_test_`, `rk_test_`), everything else is live and refused by `ensureCatalogue` and `krizaka-payments-setup` without the
+  owner's flag. `stripeCall` reads its `mode` from it.
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+- Updated dependencies [82919a3]
+  - @krizaka/db@0.4.0
+  - @krizaka/time@0.3.0
+  - @krizaka/settings@0.7.2
+
 ## 0.8.0
 
 ### Minor Changes

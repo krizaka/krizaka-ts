@@ -1,5 +1,12 @@
 # @krizaka/settings
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+  - @krizaka/db@0.4.0
+
 ## 0.7.1
 
 ### Patch Changes

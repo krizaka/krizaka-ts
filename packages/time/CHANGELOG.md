@@ -1,5 +1,11 @@
 # @krizaka/time
 
+## 0.3.0
+
+### Minor Changes
+
+- 82919a3: The time ast-grep rules now fix with `@krizaka/time` (never date-fns) and the codemod ships as the `krizaka-sg-fix` bin; `@krizaka/time` exports `hoursToMilliseconds` and `minutesToMilliseconds`. The bin reads the files it rewrites from ast-grep's own JSON output, so it runs outside a git repository and calls no command from the PATH.
+
 ## 0.2.0
 
 ### Minor Changes

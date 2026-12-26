@@ -1,5 +1,13 @@
 # @krizaka/audit
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+  - @krizaka/db@0.4.0
+  - @krizaka/settings@0.7.2
+
 ## 0.1.8
 
 ### Patch Changes
