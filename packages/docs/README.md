@@ -91,7 +91,7 @@ One sentence per gap, with its page:
 - a quoted label that is half written, `[[shell.check]`, that is missing or that takes a parameter;
 - a screen that is gone, or one that no page names but whose address reads as another's (`/invoices/new` for `/invoices/[id]`): name it
   in the page it belongs to;
-- a page file of the help folder, or below it, that `pages` does not hold;
+- a page file of the help folder, or below it, that `pages` does not hold: `help/` holds pages only, a helper file lives elsewhere;
 - an address the help entry cannot read. The language folder of the app is `[locale]`, never `[lang]` or another name, and no screen is
   an optional catch-all, `[[...path]]`.
 
