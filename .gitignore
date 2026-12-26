@@ -29,3 +29,6 @@ docs/screenshots/
 
 # tsup writes these next to its config while bundling it; never source
 *.config.bundled_*.mjs
+
+# What `pnpm publish` reports to the Release workflow
+pnpm-publish-summary.json

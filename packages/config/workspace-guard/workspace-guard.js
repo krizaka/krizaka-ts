@@ -43,15 +43,27 @@ function foldersOf(root, glob) {
 }
 
 /**
+ * The packages of the workspace: each folder, with its manifest.
+ * @param {string} root
+ * @returns {Array<{ folder: string, manifest: Record<string, any> }>}
+ */
+export function readPackages(root) {
+  const yamlPath = join(root, "pnpm-workspace.yaml");
+  const globs = existsSync(yamlPath) ? workspaceGlobs(readFileSync(yamlPath, "utf8")) : [];
+  const folders = [...new Set(globs.flatMap((g) => foldersOf(root, g)))];
+  return folders.map((folder) => ({
+    folder,
+    manifest: JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8")),
+  }));
+}
+
+/**
  * The manifests of the workspace: every package folder.
  * @param {string} root
  * @returns {Array<Record<string, any>>}
  */
 export function readManifests(root) {
-  const yamlPath = join(root, "pnpm-workspace.yaml");
-  const globs = existsSync(yamlPath) ? workspaceGlobs(readFileSync(yamlPath, "utf8")) : [];
-  const folders = [...new Set(globs.flatMap((g) => foldersOf(root, g)))];
-  return folders.map((f) => JSON.parse(readFileSync(join(root, f, "package.json"), "utf8")));
+  return readPackages(root).map(({ manifest }) => manifest);
 }
 
 /**
