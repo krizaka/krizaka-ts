@@ -38,6 +38,9 @@ pnpm changeset           # a release note for a package change
 TypeScript backend building blocks for every Krizaka product, like [Krizaka Java](https://java.krizaka.com): one implementation, no
 copies. Published on npm under `@krizaka/` (Apache-2.0).
 
+From 2.0.0 on, every package carries the same version and they are released together: keep them all on one number in your project. A
+package that did not change says so in its changelog.
+
 | Package                                                             | What it is                                                                                                                                                                                                             | npm                                                                                                                                                        |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@krizaka/db`](packages/db#readme)                                 | The database foundation: shared types, transactions, module schemas embedded in the product's migrations, a test database                                                                                              | [![npm](https://img.shields.io/npm/v/@krizaka/db?label=&color=3e76a8&logo=npm)](https://www.npmjs.com/package/@krizaka/db)                                 |
