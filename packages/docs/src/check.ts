@@ -1,8 +1,8 @@
 /**
  * What of a guide no longer matches its product (krizaka-internal#8394). It reads files, so it runs in the product's tests:
- * `expect(helpProblems(help, "app")).toEqual([])`.
+ * `expect(await helpProblems(help, "app")).toEqual([])`.
  */
-import { existsSync, readdirSync } from "node:fs";
+import { access, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -30,8 +30,8 @@ const inOrder = (a: string, b: string) => a.localeCompare(b);
 const isInAddress = (folder: string) => !(/^\(.*\)$/.test(folder) || folder.startsWith("@") || folder === "[locale]");
 
 /** The addresses the app router answers with a screen, without the language: a folder `_private` answers none. */
-function screensOf(app: string): Set<string> {
-  const files = readdirSync(app, { recursive: true, encoding: "utf8" });
+async function screensOf(app: string): Promise<Set<string>> {
+  const files = await readdir(app, { recursive: true, encoding: "utf8" });
   const folders = files
     .filter((file) => SCREEN_FILE.test(path.basename(file)))
     .map((file) => path.dirname(file).split(path.sep));
@@ -39,16 +39,19 @@ function screensOf(app: string): Set<string> {
   return new Set(routed.map((parts) => `/${parts.filter((part) => part !== "." && isInAddress(part)).join("/")}`));
 }
 
+const isThere = (file: string): Promise<boolean> =>
+  access(file).then(
+    () => true,
+    () => false,
+  );
+
 /** The `help` folder of the web app: beside its app folder, or above it up to the folder of its `package.json`. */
-function helpFolderOf(app: string): string {
-  let folder = path.dirname(path.resolve(app));
-  while (!existsSync(path.join(folder, "help", `${INDEX}.ts`))) {
-    const parent = path.dirname(folder);
-    if (existsSync(path.join(folder, "package.json")) || parent === folder)
-      throw new Error(`no help folder with an ${INDEX}.ts beside ${app}, nor above it in its package`);
-    folder = parent;
-  }
-  return path.join(folder, "help");
+async function helpFolderOf(app: string, folder = path.dirname(path.resolve(app))): Promise<string> {
+  if (await isThere(path.join(folder, "help", `${INDEX}.ts`))) return path.join(folder, "help");
+  const parent = path.dirname(folder);
+  if (parent === folder || (await isThere(path.join(folder, "package.json"))))
+    throw new Error(`no help folder with an ${INDEX}.ts beside ${app}, nor above it in its package`);
+  return helpFolderOf(app, parent);
 }
 
 /** The sentences of a page, each with where it is. */
@@ -109,9 +112,9 @@ function borrowedPages(pages: Help["pages"], screens: ReadonlySet<string>): stri
  * not hold. `appDir` is the folder of the app router (`app`, `src/app`), read as it is. Throws when that folder or the help folder is
  * not there.
  */
-export function helpProblems({ pages, label }: Pick<Help, "pages" | "label">, appDir: string): string[] {
-  const screens = screensOf(appDir);
-  const files = readdirSync(helpFolderOf(appDir)).flatMap((file) => PAGE_FILE.exec(file)?.[1] ?? []);
+export async function helpProblems({ pages, label }: Pick<Help, "pages" | "label">, appDir: string): Promise<string[]> {
+  const screens = await screensOf(appDir);
+  const files = (await readdir(await helpFolderOf(appDir))).flatMap((file) => PAGE_FILE.exec(file)?.[1] ?? []);
   const forgotten = files.filter((name) => name !== INDEX && !(name in pages)).sort(inOrder);
   return [
     ...Object.entries(pages).flatMap(([name, page]) =>

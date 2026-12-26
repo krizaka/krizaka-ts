@@ -70,7 +70,7 @@ literal segment wins over a dynamic one.
 // help/help.test.ts
 import { helpProblems } from "@krizaka/docs/check";
 
-expect(helpProblems(help, "app")).toEqual([]); // the folder of the app router: "app", "src/app"
+expect(await helpProblems(help, "app")).toEqual([]); // the folder of the app router: "app", "src/app"
 ```
 
 One sentence per gap, with its page: an empty text, a quoted label that is missing or takes a parameter, a screen that is gone, a

@@ -112,11 +112,13 @@ describe("the screens a guide leads from", () => {
 });
 
 describe("what no longer matches the product", () => {
-  it("is nothing when each page, label and screen is there", () => {
-    expect(helpProblems(guide({ "check-a-document": check }), webApp(SCREENS, ["check-a-document.ts"]))).toEqual([]);
+  it("is nothing when each page, label and screen is there", async () => {
+    expect(await helpProblems(guide({ "check-a-document": check }), webApp(SCREENS, ["check-a-document.ts"]))).toEqual(
+      [],
+    );
   });
 
-  it("a label that is missing or takes a parameter is refused", () => {
+  it("a label that is missing or takes a parameter is refused", async () => {
     const says = (text: string, words = label) => {
       const page = task({
         ...check,
@@ -124,23 +126,23 @@ describe("what no longer matches the product", () => {
       });
       return helpProblems(guide({ "check-a-document": page }, words), webApp(SCREENS));
     };
-    expect(says("[[library.gone]]")).toEqual([
+    expect(await says("[[library.gone]]")).toEqual([
       "check-a-document: note 1, text: the label library.gone has no English words in the product",
       "check-a-document: note 1, text: the label library.gone has no French words in the product",
     ]);
     const onlyEnglish: LabelOf = (locale, key) =>
       locale === "fr" && key === "library.hint" ? undefined : label(locale, key);
-    expect(says("[[library.hint]]", onlyEnglish)).toEqual([
+    expect(await says("[[library.hint]]", onlyEnglish)).toEqual([
       "check-a-document: note 1, text: the label library.hint has no French words in the product",
     ]);
-    expect(says("[[library.left]]")).toEqual([
+    expect(await says("[[library.left]]")).toEqual([
       "check-a-document: note 1, text: the label library.left takes a parameter (« {count} left »): quote another one",
       "check-a-document: note 1, text: the label library.left takes a parameter (« Il en reste {count} »): quote another one",
     ]);
-    expect(says("[[ library.hint ]]")[0]).toContain("the label  library.hint  has no English words");
+    expect((await says("[[ library.hint ]]"))[0]).toContain("the label  library.hint  has no English words");
   });
 
-  it("each gap is named with its page", () => {
+  it("each gap is named with its page", async () => {
     const broken = task({
       title: { en: "Check a document", fr: " " },
       result: { en: "", fr: "Vous obtenez un rapport." },
@@ -148,7 +150,10 @@ describe("what no longer matches the product", () => {
       steps: [{ en: "Drop your file.", fr: "" }],
     });
     expect(
-      helpProblems(guide({ "check-a-document": broken }), webApp(SCREENS, ["check-a-document.ts", "forgotten.ts"])),
+      await helpProblems(
+        guide({ "check-a-document": broken }),
+        webApp(SCREENS, ["check-a-document.ts", "forgotten.ts"]),
+      ),
     ).toEqual([
       "check-a-document: title has no French text",
       "check-a-document: result has no English text",
@@ -158,39 +163,39 @@ describe("what no longer matches the product", () => {
     ]);
   });
 
-  it("a screen that would open the page of another is named", () => {
+  it("a screen that would open the page of another is named", async () => {
     const invoice = task({ ...check, screens: ["/app/[shop]/invoices/[id]"] });
     const app = webApp(["app/[shop]/invoices/[id]", "app/[shop]/invoices/new", "app/[shop]/invoices", "app/check"]);
-    expect(helpProblems(guide({ "read-an-invoice": invoice }), app)).toEqual([
+    expect(await helpProblems(guide({ "read-an-invoice": invoice }), app)).toEqual([
       "read-an-invoice: it opens from the screen /app/[shop]/invoices/new, which no page names: add that screen to the page it belongs to",
     ]);
     const bill = task({ ...check, screens: ["/app/[shop]/invoices/new"] });
-    expect(helpProblems(guide({ "read-an-invoice": invoice, "write-an-invoice": bill }), app)).toEqual([]);
+    expect(await helpProblems(guide({ "read-an-invoice": invoice, "write-an-invoice": bill }), app)).toEqual([]);
   });
 
-  it("reads the screens as the app router does, and finds the help folder of an app under src", () => {
+  it("reads the screens as the app router does, and finds the help folder of an app under src", async () => {
     const page = task({ ...check, screens: ["/", "/app/check", "/studios/[key]", "/docs/[...slug]"] });
     const app = webApp(
       ["(home)", "app/@panel/check", "studios/[key]", "docs/[...slug]", "_lab/app/hidden"],
       ["check-a-document.ts", "late.ts", "help.test.ts"],
       "src/app",
     );
-    expect(helpProblems(guide({ "check-a-document": page }), app)).toEqual([
+    expect(await helpProblems(guide({ "check-a-document": page }), app)).toEqual([
       "late: its file is in the help folder, not in the pages of defineHelp",
     ]);
     const hidden = task({ ...check, screens: ["/_lab/app/hidden"] });
-    expect(helpProblems(guide({ "check-a-document": hidden, late: check }), app)).toEqual([
+    expect(await helpProblems(guide({ "check-a-document": hidden, late: check }), app)).toEqual([
       "check-a-document: the product has no screen /_lab/app/hidden",
     ]);
   });
 
-  it("never answers « all is well » about an app it did not find", () => {
+  it("never answers « all is well » about an app it did not find", async () => {
     const nowhere = path.join(tmpdir(), "no-such-app", "app");
-    expect(() => helpProblems(guide({ "check-a-document": check }), nowhere)).toThrow(/no-such-app/);
+    await expect(helpProblems(guide({ "check-a-document": check }), nowhere)).rejects.toThrow(/no-such-app/);
     const app = webApp(SCREENS);
     const bare = path.join(path.dirname(app), "nested", "app");
     mkdirSync(bare, { recursive: true });
     writeFileSync(path.join(path.dirname(bare), "package.json"), "");
-    expect(() => helpProblems(guide({ "check-a-document": check }), bare)).toThrow(/no help folder/);
+    await expect(helpProblems(guide({ "check-a-document": check }), bare)).rejects.toThrow(/no help folder/);
   });
 });
