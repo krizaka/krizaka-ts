@@ -80,6 +80,7 @@ describe("package surface", () => {
       "krizaka-seo-family": "./bin/krizaka-seo-family.mjs",
       "krizaka-edit-check": "./bin/krizaka-edit-check.mjs",
       "krizaka-workspace-guard": "./bin/krizaka-workspace-guard.mjs",
+      "krizaka-family": "./bin/krizaka-family.mjs",
       "krizaka-hooks": "./bin/krizaka-hooks.mjs",
       "krizaka-export-guard": "./bin/krizaka-export-guard.mjs",
     });
