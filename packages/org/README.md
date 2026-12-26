@@ -21,7 +21,7 @@ Without a build step, read it from the CDN: [krizaka-assets.b-cdn.net/org/v1/org
   `fetchDefaults(ORG_URL)` reads the section from the published JSON. A folder is never given a person.
 - **One name per entry of the family.** `org.family` (and `familyName(id)`) is the only place a name is written: the company
   is « Krizaka », a product goes by its own name (Sovkora, Verikora, Folioviv — never « Krizaka Verikora »), a library or a tool
-  is « Krizaka <X> » (Krizaka UI, Krizaka Java, Krizaka TypeScript, Krizaka Lab; the short name only under a
+  is « Krizaka <X> » (Krizaka UI, Krizaka Java, Krizaka TypeScript, Krizaka Rust; the short name only under a
   heading « Open source »). The bar, the switcher and every footer read it; a test holds the rule.
 - **Krizaka's own social accounts are company identity** (founder, 2026-11-06, krizaka-internal#365): `org.links.social` lists
   them (`{ id, label, url }`, today Instagram: `https://www.instagram.com/krizakahq/`). A footer chooses which ids it shows
@@ -53,14 +53,18 @@ The seed below is only the default of that setting.
 
 ## Sites, birds and ids
 
-`org.sites` lists every public site once, under one id (`krizaka`, `blog`, `ui`, `java`, `ts`, `lab`, and the products `sovkora`,
+`org.sites` lists every public site once, under one id (`krizaka`, `blog`, `ui`, `java`, `ts`, and the products `sovkora`,
 `verikora`, `folioviv`, `kridoc`). Each carries its `kind` (`company`, `product`, `docs`, `lab`), its identity bird as
 `mascot: { bird, tone }` and a `description` in French and English. Every tone is `own`: the bird wears its own palette, never
 the host's accent. A product site carries its product's bird; a documentation site never reuses a product's bird or the falcon
 (tests pin both).
 
-**Deprecated in 1.8.0, removed in 1.9.0:** the old site ids `www` and `motion` are only listed as `aliases` of `krizaka` and
-`lab`.
+**Deprecated in 1.8.0, removed in 1.9.0:** the old site id `www` is only listed as an alias of `krizaka`.
+
+Two members have a site and are not in `org.sites`: Krizaka Rust and Krizaka Agents, which have no bird. Read their address in
+`org.family` or `org.members`. Krizaka Agents is a `method` (`kind`), not a product: it is in the family's « products » group and
+never in `org.products` nor `brands`. Krizaka Lab is private since it is parked: it is in no list, and its own site still reads
+`familyName("lab")` and `footerFor("lab")`.
 
 ## Reading your footer
 
@@ -71,7 +75,7 @@ hand: it asks `footerFor(siteId)` and renders the result.
 import { footerFor } from "@krizaka/org";
 
 const footer = footerFor("ts"); // any of the 12 sites (krizaka, blog, ui, java, ts, rust, lab, agents, sovkora, verikora, folioviv, kridoc); an unknown id throws
-footer.groups; // [{ group, entries }] the family groups to list, in order; a member that is not public and live (Agents today) is never in them
+footer.groups; // [{ group, entries }] the family groups to list, in order; a member that is not public and live (the lab today) is never in them
 footer.social; // the four social accounts, the same on every site
 footer.source; // the site's source-code link, or null
 footer.license; // « Apache-2.0 », or null
