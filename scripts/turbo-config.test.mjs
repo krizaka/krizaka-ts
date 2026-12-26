@@ -25,4 +25,10 @@ describe("turbo task graph", () => {
     // A cached check of a dependency restores the dist it rebuilt (review of #75: a cache hit without dist broke audit).
     expect(turbo.tasks.check.outputs).toContain("dist/**");
   });
+
+  it("the test task receives the number of workers the push was given", () => {
+    // Turbo gives a task only the variables it names. Without this one each suite takes every core, whatever the heavy lock of the Mac
+    // gave the push, and tests time out in files nobody touched (krizaka-internal#8328).
+    expect(turbo.tasks.test.passThroughEnv).toContain("VITEST_MAX_WORKERS");
+  });
 });
