@@ -36,10 +36,11 @@ function morePrecise(a: readonly number[], b: readonly number[]): number {
 
 /**
  * The address of the help page of the screen at `address` (the path as the browser shows it), or of the contents when no page, or
- * several, name that screen. The language at the front of the address, `/fr` or `/en`, is kept at the front of the link.
+ * several, name that screen. What follows `?` or `#` does not count. The language at the front of the address, `/fr` or `/en`, is kept at the front of the link.
  */
 export function helpHref(base: string, routes: HelpRoutes, address: string): string {
-  const segments = segmentsOf(address);
+  const [screenAddress = ""] = address.split(/[?#]/);
+  const segments = segmentsOf(screenAddress);
   const isLocalised = segments[0] === "fr" || segments[0] === "en";
   const language = isLocalised ? `/${segments.shift()}` : "";
   let best: { precision: number[]; page: string | null } | undefined;

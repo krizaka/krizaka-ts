@@ -163,6 +163,60 @@ describe("what no longer matches the product", () => {
     ]);
   });
 
+  it("a quote with a bracket missing is named", async () => {
+    const says = async (en: string) => {
+      const page = task({ ...check, steps: [{ en, fr: "Déposez votre fichier." }] });
+      return helpProblems(guide({ "check-a-document": page }), webApp(SCREENS));
+    };
+    const broken = "check-a-document: step 1: a quoted label lacks a bracket in English: write [[its.key]]";
+    expect(await says("Press [[shell.check].")).toEqual([broken]);
+    expect(await says("Press [shell.check]].")).toEqual([broken]);
+    expect(await says("Press [[shell.check]] or [[library.hint].")).toEqual([broken]);
+    expect(await says("Press [[shell.check]] [once].")).toEqual([]);
+  });
+
+  it("a page that says nothing, and a label made of spaces, are named", async () => {
+    const problems = (page: HelpTask, words = label) =>
+      helpProblems(guide({ "check-a-document": page }, words), webApp(SCREENS));
+    const nothing = ["check-a-document: it has no step and no note"];
+    expect(await problems(task({ ...check, steps: [] }))).toEqual(nothing);
+    expect(await problems(task({ ...check, steps: [], notes: [] }))).toEqual(nothing);
+    expect(await problems(check, () => "  ")).toEqual([
+      "check-a-document: step 1: the label shell.check has no English words in the product",
+      "check-a-document: step 1: the label shell.check has no French words in the product",
+    ]);
+  });
+
+  it("a page file the index does not hold is named, whatever its extension or its folder", async () => {
+    const files = [
+      "check-a-document.tsx",
+      "late.tsx",
+      "account/close.ts",
+      "constructor.ts",
+      "help.test.tsx",
+      "words.json",
+    ];
+    expect(await helpProblems(guide({ "check-a-document": check }), webApp(SCREENS, files))).toEqual([
+      "account/close: its file is in the help folder, not in the pages of defineHelp",
+      "constructor: its file is in the help folder, not in the pages of defineHelp",
+      "late: its file is in the help folder, not in the pages of defineHelp",
+    ]);
+  });
+
+  it("a language folder that is not [locale] is refused by its name", async () => {
+    const app = webApp(["[lang]/(app)/app/check", "[lang]/lessons/[language]", "(site)/[lang]/about"]);
+    expect(await helpProblems(guide({ "check-a-document": check }), app)).toEqual([
+      "the language folder is [lang]: name it [locale], the help entry of a screen knows no other",
+    ]);
+  });
+
+  it("an optional catch-all is refused", async () => {
+    const app = webApp([...SCREENS, "[locale]/docs/[[...slug]]"]);
+    expect(await helpProblems(guide({ "check-a-document": check }), app)).toEqual([
+      "the screen /docs/[[...slug]] is an optional catch-all, which the help entry cannot read: use [...slug], and a page of its own for /docs",
+    ]);
+  });
+
   it("a screen that would open the page of another is named", async () => {
     const invoice = task({ ...check, screens: ["/app/[shop]/invoices/[id]"] });
     const app = webApp(["app/[shop]/invoices/[id]", "app/[shop]/invoices/new", "app/[shop]/invoices", "app/check"]);
@@ -192,10 +246,13 @@ describe("what no longer matches the product", () => {
   it("never answers « all is well » about an app it did not find", async () => {
     const nowhere = path.join(tmpdir(), "no-such-app", "app");
     await expect(helpProblems(guide({ "check-a-document": check }), nowhere)).rejects.toThrow(/no-such-app/);
+    const empty = webApp(["_lab/app/hidden"]);
+    await expect(helpProblems(guide({ "check-a-document": check }), empty)).rejects.toThrow(/no screen .* in .*app$/);
     const app = webApp(SCREENS);
     const bare = path.join(path.dirname(app), "nested", "app");
     mkdirSync(bare, { recursive: true });
     writeFileSync(path.join(path.dirname(bare), "package.json"), "");
+    writeFileSync(path.join(bare, "page.tsx"), "");
     await expect(helpProblems(guide({ "check-a-document": check }), bare)).rejects.toThrow(/no help folder/);
   });
 });

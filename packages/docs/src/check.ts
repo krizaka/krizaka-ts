@@ -6,6 +6,7 @@ import { access, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import {
+  hasHalfQuote,
   type Help,
   HELP_LOCALES,
   type HelpLocale,
@@ -19,24 +20,57 @@ import { helpHref } from "./link";
 
 const LANGUAGES: Readonly<Record<HelpLocale, string>> = { en: "English", fr: "French" };
 const SCREEN_FILE = /^page\.(?:tsx|ts|jsx|js)$/;
-const PAGE_FILE = /^([\w-]+)\.ts$/;
+/** A page of the guide, in the help folder or below it; a name with a dot, `help.test.ts`, is not one. */
+const PAGE_FILE = /^([^.]+)\.tsx?$/;
 const INDEX = "index";
 /** A message that is not complete by itself: an ICU argument (`{count}`) or a tag the product fills (`<link>`). */
 const PARAMETER = /\{|<\w/;
 
 const inOrder = (a: string, b: string) => a.localeCompare(b);
 
-/** Is the folder part of an address? Not a group `(app)`, a slot `@panel` nor the language. */
-const isInAddress = (folder: string) => !(/^\(.*\)$/.test(folder) || folder.startsWith("@") || folder === "[locale]");
+const LANGUAGE_FOLDER = "[locale]";
+/** The other names a language folder goes by. Only the first folder of an address is one: `/lessons/[language]` is a screen. */
+const OTHER_LANGUAGE_FOLDERS: ReadonlySet<string> = new Set(["[lang]", "[language]", "[lng]", "[loc]", "[i18n]"]);
+const isLanguage = (folder: string) => folder === LANGUAGE_FOLDER || OTHER_LANGUAGE_FOLDERS.has(folder);
 
-/** The addresses the app router answers with a screen, without the language: a folder `_private` answers none. */
-async function screensOf(app: string): Promise<Set<string>> {
+/** Is the folder part of an address? Not a group `(app)` nor a slot `@panel`. */
+const isInAddress = (folder: string) => folder !== "." && !/^\(.*\)$/.test(folder) && !folder.startsWith("@");
+
+/** The screens the app router answers, each by the folders of its address, the language included: a folder `_private` answers none. */
+async function screensOf(app: string): Promise<string[][]> {
   const files = await readdir(app, { recursive: true, encoding: "utf8" });
   const folders = files
     .filter((file) => SCREEN_FILE.test(path.basename(file)))
     .map((file) => path.dirname(file).split(path.sep));
   const routed = folders.filter((parts) => !parts.some((part) => part.startsWith("_")));
-  return new Set(routed.map((parts) => `/${parts.filter((part) => part !== "." && isInAddress(part)).join("/")}`));
+  if (routed.length === 0) throw new Error(`no screen (page.tsx) in ${app}`);
+  return routed.map((parts) => parts.filter(isInAddress));
+}
+
+/** The address of a screen, without the language. */
+const addressOf = ([first = "", ...rest]: string[]) => `/${(isLanguage(first) ? rest : [first, ...rest]).join("/")}`;
+
+/** What the help entry cannot read in the addresses of the app, whatever the guide says. */
+function addressProblems(folders: readonly string[][], screens: ReadonlySet<string>): string[] {
+  const languages = new Set(folders.flatMap(([first = ""]) => (OTHER_LANGUAGE_FOLDERS.has(first) ? [first] : [])));
+  const optional = [...screens].filter((screen) => screen.includes("[[..."));
+  return [
+    ...[...languages].map(
+      (name) => `the language folder is ${name}: name it ${LANGUAGE_FOLDER}, the help entry of a screen knows no other`,
+    ),
+    ...optional.map((screen) => {
+      const [parent = "", rest = ""] = screen.split("/[[...");
+      const required = `[...${rest.slice(0, -1)}`;
+      return `the screen ${screen} is an optional catch-all, which the help entry cannot read: use ${required}, and a page of its own for ${parent || "/"}`;
+    }),
+  ];
+}
+
+/** The page files below the help folder that `pages` does not hold. */
+async function forgottenPages(pages: Help["pages"], help: string): Promise<string[]> {
+  const files = await readdir(help, { recursive: true, encoding: "utf8" });
+  const names = files.flatMap((file) => PAGE_FILE.exec(file.split(path.sep).join("/"))?.[1] ?? []);
+  return names.filter((name) => name !== INDEX && !Object.hasOwn(pages, name)).sort(inOrder);
 }
 
 const isThere = (file: string): Promise<boolean> =>
@@ -70,11 +104,15 @@ function sentencesOf({ title, result, steps, notes = [] }: HelpTask): [where: st
 /** What is wrong with a sentence in one language: no word in it, or a label that cannot be shown as it is. */
 function gapsOf(sentence: string, locale: HelpLocale, label: LabelOf): string[] {
   if (sentence.trim() === "") return [` has no ${LANGUAGES[locale]} text`];
-  return labelsIn(sentence).flatMap((key) => {
-    const words = label(locale, key);
+  const half = hasHalfQuote(sentence)
+    ? [`: a quoted label lacks a bracket in ${LANGUAGES[locale]}: write [[its.key]]`]
+    : [];
+  const labels = labelsIn(sentence).flatMap((key) => {
+    const words = label(locale, key)?.trim();
     if (!words) return [`: the label ${key} has no ${LANGUAGES[locale]} words in the product`];
     return PARAMETER.test(words) ? [`: the label ${key} takes a parameter (« ${words} »): quote another one`] : [];
   });
+  return [...half, ...labels];
 }
 
 function pageProblems(page: HelpTask, label: LabelOf, screens: ReadonlySet<string>): string[] {
@@ -84,7 +122,8 @@ function pageProblems(page: HelpTask, label: LabelOf, screens: ReadonlySet<strin
   const gone = page.screens
     .filter((screen) => !screens.has(screen))
     .map((screen) => `the product has no screen ${screen}`);
-  return [...gaps, ...gone];
+  const saysNothing = page.steps.length === 0 && (page.notes ?? []).length === 0;
+  return [...gaps, ...(saysNothing ? ["it has no step and no note"] : []), ...gone];
 }
 
 /**
@@ -107,16 +146,18 @@ function borrowedPages(pages: Help["pages"], screens: ReadonlySet<string>): stri
 }
 
 /**
- * One sentence per gap between a guide and its product, empty when there is none: a text missing in one language, a quoted label the
- * product no longer has or that needs a value, a screen that is gone or that opens the page of another, a page file that `pages` does
- * not hold. `appDir` is the folder of the app router (`app`, `src/app`), read as it is. Throws when that folder or the help folder is
- * not there.
+ * One sentence per gap between a guide and its product, empty when there is none: a text missing in one language, a page that says
+ * nothing, a quoted label that is half written, that the product no longer has or that needs a value, a screen that is gone or that
+ * opens the page of another, a page file that `pages` does not hold, an address the help entry cannot read. `appDir` is the folder of
+ * the app router (`app`, `src/app`), read as it is. Throws when it holds no screen or when there is no help folder: an empty answer
+ * means that something was read.
  */
 export async function helpProblems({ pages, label }: Pick<Help, "pages" | "label">, appDir: string): Promise<string[]> {
-  const screens = await screensOf(appDir);
-  const files = (await readdir(await helpFolderOf(appDir))).flatMap((file) => PAGE_FILE.exec(file)?.[1] ?? []);
-  const forgotten = files.filter((name) => name !== INDEX && !(name in pages)).sort(inOrder);
+  const folders = await screensOf(appDir);
+  const screens = new Set(folders.map(addressOf));
+  const forgotten = await forgottenPages(pages, await helpFolderOf(appDir));
   return [
+    ...addressProblems(folders, screens),
     ...Object.entries(pages).flatMap(([name, page]) =>
       pageProblems(page, label, screens).map((problem) => `${name}: ${problem}`),
     ),

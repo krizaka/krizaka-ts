@@ -55,6 +55,9 @@ const QUOTED = /\[\[([^[\]]*)\]\]/g;
 /** The keys of the labels a sentence quotes. */
 export const labelsIn = (sentence: string): string[] => [...sentence.matchAll(QUOTED)].map(([, key = ""]) => key);
 
+/** Does a sentence hold half a quote, `[[shell.check]`? The reader would see the key. */
+export const hasHalfQuote = (sentence: string): boolean => /\[\[|\]\]/.test(sentence.replaceAll(QUOTED, ""));
+
 /** The guide's own words. `contact` is the text of the link to the product's contact form, at the end of each page. */
 export const HELP_WORDS: Readonly<Record<HelpLocale, { readonly title: string; readonly contact: string }>> = {
   en: { title: "Help", contact: "This page did not help you? Write to us." },

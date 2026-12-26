@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { HELP_LOCALES } from "../src/help";
 import { helpHref, type HelpRoutes } from "../src/link";
 
 const ROUTES: HelpRoutes = {
@@ -37,8 +39,20 @@ describe("the help entry of a screen", () => {
     expect(at("/fr/app/settings")).toBe("/fr/help");
     expect(at("/fr/app/check", {})).toBe("/fr/help");
   });
+  it("ignores what follows ? or #", () => {
+    expect(at("/fr/app/documents/123?tab=notes&from=/x")).toBe("/fr/help/read-a-report");
+    expect(at("/en?plan=1")).toBe("/en/help/start");
+    expect(at("/app/check#limits")).toBe("/help/check-a-document");
+  });
+  it("knows the languages of the guide", () => {
+    const languages = ["de", "en", "es", "fr"].filter((language) => at(`/${language}`) === `/${language}/help/start`);
+    expect(languages).toEqual([...HELP_LOCALES]);
+  });
   it("the link entry stays light", () => {
-    const source = readFileSync(new URL("../src/link.ts", import.meta.url), "utf8");
-    expect(source).not.toMatch(/\bimport\b|\brequire\b|\bexport .* from\b/);
+    // Every file it names, by an import, a require or a re-export, on one line or several.
+    const filesOf = (source: string) =>
+      ts.preProcessFile(source, true, true).importedFiles.map((file) => file.fileName);
+    expect(filesOf('export {\n  helpRoutes,\n} from "./help";')).toEqual(["./help"]);
+    expect(filesOf(readFileSync(new URL("../src/link.ts", import.meta.url), "utf8"))).toEqual([]);
   });
 });
