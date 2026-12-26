@@ -316,7 +316,7 @@ export const orgSchema = {
           id: slug,
           name: { type: "string", minLength: 1 },
           short: { type: "string", minLength: 1 },
-          kind: { enum: ["company", "blog", "product", "library", "lab", "github"] },
+          kind: { enum: ["company", "blog", "product", "method", "library", "lab", "github"] },
           group: familyGroup,
           order: { type: "integer", minimum: 1 },
           status: { enum: [...PRODUCT_STATUS, "released", "retired"] },
@@ -352,8 +352,8 @@ export const orgSchema = {
           },
           home,
         },
-        // A product (the agents included) that carries a home says how it works.
-        if: { properties: { kind: { const: "product" } }, required: ["kind", "home"] },
+        // A product, or the method, that carries a home says how it works.
+        if: { properties: { kind: { enum: ["product", "method"] } }, required: ["kind", "home"] },
         then: { properties: { home: { required: ["steps"] } } },
       },
     },

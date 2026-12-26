@@ -24,8 +24,9 @@ const ROWS: Row[] = [
   ["folioviv", "Folioviv", "Folioviv", "product", "products", "https://www.folioviv.com", "folioviv", "beaver"],
   // Kridoc is the managed storage (krizaka-internal#1916); a product like the others (CTO, #3913).
   ["kridoc", "Kridoc", "Kridoc", "product", "products", "https://www.kridoc.com", "kridoc", "crane"],
-  // Private until its site answers (krizaka-internal#3394): no public view, no link to its repository.
-  ["agents", "Krizaka Agents", "Agents", "product", "products", "https://agents.krizaka.com", null, null],
+  // A method, not a product a visitor can take up: in the family beside the products, never in `products` or `brands`. Its site
+  // answers since 2026-12-25 (krizaka-internal#8166); its repository is private, so no link to it.
+  ["agents", "Krizaka Agents", "Agents", "method", "products", "https://agents.krizaka.com", null, null],
   ["ui", "Krizaka UI", "UI", "library", "open-source", "https://ui.krizaka.com", "krizaka-ui", "magpie"],
   ["java", "Krizaka Java", "Java", "library", "open-source", "https://java.krizaka.com", "krizaka-java", "pigeon"],
   [
@@ -53,15 +54,15 @@ const EXTRA: Record<string, Extra> = {
   sovkora: { urls: { dev: "https://dev.sovkora.com" } },
   verikora: { urls: { dev: "https://dev.verikora.com" } },
   folioviv: { urls: { dev: "https://dev.folioviv.com", app: "https://folioviv.app", shop: "https://folioviv.shop" } },
-  agents: { visibility: "private", urls: { siteLive: false } },
-  lab: { aliases: ["motion"] },
+  // Parked experiments (founder, 2026-12-24, krizaka-internal#8031): its own site still reads its name and its footer.
+  lab: { visibility: "private", aliases: ["motion"] },
 };
 
 /** The one line of each member, in both languages. */
 const WORDS: Record<string, Localized> = {
   krizaka: {
-    fr: "Technologies Krizaka : des logiciels pour les entreprises d'ici, construits à la vue de tous.",
-    en: "Technologies Krizaka: software for local businesses, built in the open.",
+    fr: "Technologies Krizaka : des logiciels pour les entreprises d'ici.",
+    en: "Technologies Krizaka: software for local businesses.",
   },
   blog: {
     fr: "Le blogue de Krizaka : ce que nous construisons et ce que nous en apprenons.",
@@ -80,20 +81,20 @@ const WORDS: Record<string, Localized> = {
     en: "Folioviv: bookings, storefront and opening hours for local businesses.",
   },
   kridoc: {
-    fr: "Kridoc : vos documents, classés et retrouvables, au même endroit.",
-    en: "Kridoc: your documents, filed and findable, in one place.",
+    fr: "Kridoc : les documents que vos clients vous confient, gardés au Canada.",
+    en: "Kridoc: the documents your clients entrust to you, kept in Canada.",
   },
   agents: {
-    fr: "Krizaka Agents : l'équipe d'agents qui construit les produits.",
-    en: "Krizaka Agents: the team of agents that builds the products.",
+    fr: "Krizaka Agents : la méthode avec laquelle nos produits sont faits.",
+    en: "Krizaka Agents: the method our products are built with.",
   },
   ui: {
     fr: "Composants React, variables de design et blocs de pages partagés par chaque produit Krizaka.",
     en: "React components, design variables and page blocks shared by every Krizaka product.",
   },
   java: {
-    fr: "Briques Spring Boot des services Krizaka. Pas encore de registre public : le code et les versions sont sur GitHub.",
-    en: "Spring Boot building blocks for Krizaka services. No public registry yet: the source and the releases are on GitHub.",
+    fr: "Briques Spring Boot des services Krizaka.",
+    en: "Spring Boot building blocks for Krizaka services.",
   },
   ts: {
     fr: "Briques TypeScript pour le serveur et le client, publiées sur npm sous @krizaka/.",

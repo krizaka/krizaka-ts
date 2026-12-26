@@ -50,7 +50,8 @@ describe("footerFor, the 12 sites (krizaka-internal#3563)", () => {
       for (const g of footerFor(id).groups)
         for (const e of g.entries) expect(live.has(e.id), `${id}/${e.id}`).toBe(true);
     const ids = footerFor("krizaka").groups.flatMap((g) => g.entries.map((e) => e.id));
-    expect(ids).not.toContain("agents");
+    expect(ids).toContain("agents");
+    expect(ids).not.toContain("lab");
   });
 });
 

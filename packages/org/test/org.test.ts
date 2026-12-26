@@ -51,7 +51,6 @@ describe("the org JSON", () => {
       ui: "magpie",
       java: "pigeon",
       ts: "lovebird",
-      lab: "flamingo",
       sovkora: "duck",
       verikora: "owl",
       folioviv: "beaver",
@@ -77,7 +76,7 @@ describe("the org JSON", () => {
   it("refuses a docs site that reuses a product's bird or the falcon", () => {
     const reserved = new Set([org.mascot, ...org.products.map((p) => p.mascot)]);
     const docs = org.sites.filter((s) => s.kind === "docs" || s.kind === "lab");
-    expect(docs.map((s) => s.id).sort()).toEqual(["java", "lab", "ts", "ui"]);
+    expect(docs.map((s) => s.id).sort()).toEqual(["java", "ts", "ui"]);
     for (const s of docs) expect(reserved.has(s.mascot.bird), s.id).toBe(false);
     expect(new Set(docs.map((s) => s.mascot.bird)).size).toBe(docs.length);
   });
@@ -85,21 +84,20 @@ describe("the org JSON", () => {
   it("uses one id per site across sites, family and footer.sites; old ids are aliases only", () => {
     const ids = org.sites.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
-    // rust has no bird yet and agents is private: both resolve a footer without being in `sites`.
+    // rust and agents have no bird, the lab is private: all three resolve a footer without being in `sites`.
+    const outside = new Set(["rust", "agents", "lab"]);
     for (const id of Object.keys(org.footer.sites))
-      if (!["rust", "agents"].includes(id)) expect(ids, `footer.sites.${id}`).toContain(id);
-    for (const e of org.family.filter((f) => f.group !== "github" && f.id !== "rust"))
+      if (!outside.has(id)) expect(ids, `footer.sites.${id}`).toContain(id);
+    for (const e of org.family.filter((f) => f.group !== "github" && !outside.has(f.id)))
       expect(ids, `family.${e.id}`).toContain(e.id);
     const aliases = org.sites.flatMap((s) => (s.aliases ?? []).map((a) => [a, s.id]));
-    expect(Object.fromEntries(aliases)).toEqual({ www: "krizaka", motion: "lab" });
+    expect(Object.fromEntries(aliases)).toEqual({ www: "krizaka" });
     for (const [alias] of aliases) expect(ids).not.toContain(alias);
   });
 
-  it("says where Java's artefacts are without naming Maven Central, and gives Kridoc its line", () => {
-    const java = org.sites.find((s) => s.id === "java");
+  it("names no registry of packages for Java or Rust, and gives Kridoc its line", () => {
     for (const site of org.sites)
       expect(`${site.description.fr} ${site.description.en}`, site.id).not.toMatch(/maven central|crates\.io/i);
-    expect(java?.description.en).toMatch(/GitHub/);
     expect(org.sites.find((s) => s.id === "kridoc")?.description.en.length).toBeGreaterThan(0);
   });
 
