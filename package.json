@@ -18,7 +18,7 @@
     "lint:sg:test": "ast-grep test --skip-snapshot-tests",
     "sg:ratchet:update": "krizaka-sg-ratchet --update",
     "changeset": "changeset",
-    "release": "pnpm turbo run build && changeset publish",
+    "release:publish": "npm_config_fetch_retries=0 pnpm -r --config.fetch-retries=2 --filter './packages/*' publish --access public --no-git-checks --ignore-scripts --report-summary",
     "sg:fix": "krizaka-sg-fix",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "krizaka:postbump": "pnpm --filter @krizaka/config run gen:ui-names && pnpm --filter @krizaka/config run gen:package-exports",
@@ -34,7 +34,8 @@
     "esbuild": "^0.28.2",
     "prettier": "^3.9.10",
     "turbo": "^2.11.7",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "yaml": "2.8.3"
   },
   "engines": {
     "node": ">=22"

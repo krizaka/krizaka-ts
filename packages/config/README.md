@@ -360,6 +360,19 @@ Tests: `test/hooks-*.test.ts` (a real git repository per test: a refused and a p
 
 In a pnpm workspace, a dependency that names another package of the same workspace is written `workspace:`, never a registry range: a range goes stale once the dependency is versioned (`^0.1.0` against 0.4.0), `changeset version` fails and no Version Packages pull request is opened. Run `npx --yes -p @krizaka/config krizaka-workspace-guard` from the repository root (it reads `pnpm-workspace.yaml`); it exits 1 and lists each offending dependency. Peer ranges are a published contract and stay. Rule `workspace-guard` of the org registry (krizaka/.github#388).
 
+## The steps of a release (`krizaka-family`)
+
+For a repository that releases its packages together. `pnpm -r publish` does the publishing: in the order of the dependencies, one package at a time, without those npm has, and it stops at the first refusal. The command does what comes around it, in the Release workflow:
+
+| Command                                             | What it does                                                                                                                                                           |
+| :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `krizaka-family waiting [--all]`                    | What is still to release: `{"<name>":"<version>"}` for the whole family when a version has no tag `<package>@<version>`, else nothing. Also the step output `packages` |
+| `krizaka-family on-npm <json> [--published <file>]` | Waits until npm serves every version (20 minutes at most). With pnpm's report, fails when a published package is not in the list                                       |
+| `krizaka-family left <json>`                        | After a publish that stopped: what is on npm, what remains, how to go on                                                                                               |
+| `krizaka-family release <json>`                     | The one GitHub release `v<version>` of the family, none while its packages carry several versions (`GH_TOKEN`)                                                         |
+
+Push the tags last (`changeset git-tag`, then `git push origin --tags`): a missing tag means that the release is not finished, so a run started again, or the next push, finishes it. krizaka-ts's `release.yml` is the example.
+
 ## The env schema against the deploy spec (`@krizaka/config/env-spec`)
 
 Every key an app reads is declared in its DigitalOcean App spec, or justified as left out. `checkEnvSpec` is pure (schema keys, the spec's `envs` per component, a `notDeclared` map key → reason); `readAppSpecEnvs(file)` reads a spec file (YAML, block or flow style) into those `envs`, with no network.

@@ -1,7 +1,7 @@
 {
   "name": "@krizaka/config",
   "version": "0.30.0",
-  "description": "The shared configuration of every Krizaka JavaScript repository: ESLint flat configs (base, Next.js, the four UI rules, the stack rules, no locale ternary), the « Krizaka first » covered-domains map and the dependency-cruiser preset generated from it (refused imports, cycles, unresolvable imports, dev dependencies), tsconfig bases, Prettier, EditorConfig, the shared ast-grep rule pack (sets core, web, html) with the krizaka-sg-ratchet bin, the krizaka-seo-family check, the krizaka-edit-check hook for coding agents, the krizaka-workspace-guard (no registry range between packages of one pnpm workspace), the krizaka-hooks git hook chain, the krizaka-catalog/v1 schema every library catalogue follows with its checker, and the krizaka-ratchet and krizaka-known-violations debt counters.",
+  "description": "The shared configuration of every Krizaka JavaScript repository: ESLint flat configs (base, Next.js, the four UI rules, the stack rules, no locale ternary), the « Krizaka first » covered-domains map and the dependency-cruiser preset generated from it (refused imports, cycles, unresolvable imports, dev dependencies), tsconfig bases, Prettier, EditorConfig, the shared ast-grep rule pack (sets core, web, html) with the krizaka-sg-ratchet bin, the krizaka-seo-family check, the krizaka-edit-check hook for coding agents, the krizaka-workspace-guard (no registry range between packages of one pnpm workspace), the krizaka-family release steps of a repository with one version, the krizaka-hooks git hook chain, the krizaka-catalog/v1 schema every library catalogue follows with its checker, and the krizaka-ratchet and krizaka-known-violations debt counters.",
   "keywords": [
     "krizaka",
     "eslint-config",
@@ -65,6 +65,7 @@
     "krizaka-seo-family": "./bin/krizaka-seo-family.mjs",
     "krizaka-edit-check": "./bin/krizaka-edit-check.mjs",
     "krizaka-workspace-guard": "./bin/krizaka-workspace-guard.mjs",
+    "krizaka-family": "./bin/krizaka-family.mjs",
     "krizaka-hooks": "./bin/krizaka-hooks.mjs",
     "krizaka-export-guard": "./bin/krizaka-export-guard.mjs"
   },
@@ -73,6 +74,7 @@
     "hooks",
     "edit-check",
     "workspace-guard",
+    "family",
     "export-guard",
     "ast-grep",
     "deploy",
