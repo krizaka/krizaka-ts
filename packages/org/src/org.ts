@@ -73,6 +73,7 @@ const SITE_KIND: Record<MemberKind, SiteKind | null> = {
   company: "company",
   blog: "company",
   product: "product",
+  method: null,
   library: "docs",
   lab: "lab",
   github: null,
@@ -148,7 +149,7 @@ export const org: Org = {
   $schema: ORG_SCHEMA_URL,
   schemaVersion: 2,
   version: pkg.version,
-  updatedAt: "2026-11-08",
+  updatedAt: "2026-12-25",
   company: {
     legalName: "Technologies Krizaka Inc.",
     tradeName: "Krizaka",
@@ -223,7 +224,6 @@ export const org: Org = {
       java: developerFooter(gh("krizaka-java")),
       ts: developerFooter(gh("krizaka-ts")),
       rust: developerFooter(gh("krizaka-rust")),
-      // Private until its site answers: it resolves its own footer, and appears in no column until it is public and live.
       agents: companyFooter,
     },
   },

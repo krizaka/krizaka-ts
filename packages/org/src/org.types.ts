@@ -6,7 +6,7 @@ export interface Localized {
 
 /**
  * Where a product stands, the one closed set every site reads (krizaka-internal#3425). `design`: in conception, nothing built.
- * `upcoming`: announced. `construction`: being built, nothing offered. `development`: built in the open. `paused`: work paused
+ * `upcoming`: announced. `construction`: being built, nothing offered. `development`: being built, not open to customers yet. `paused`: work paused
  * for now. `devPreview`: runs on its dev site for QA. Adding a value is compatible (schema 2 stays); a reader of the old two-value
  * set only breaks if the data uses a new one, so a new value ships with its readers.
  */
@@ -71,7 +71,7 @@ export interface OrgSite {
 /** Where an entry of the family sits: the company's own pages, the products, the open-source libraries and tools, GitHub. */
 export type FamilyGroup = "krizaka" | "products" | "open-source" | "github";
 
-/** `released`: open to use. `development`: built in the open, said « In development ». */
+/** `released`: open to use. `development`: being built, said « In development ». */
 export type FamilyStatus = "released" | "development";
 
 /**
@@ -98,8 +98,8 @@ export interface FamilyEntry {
 /** The member values the views filter on, named once (a view never compares a magic string). */
 export const MEMBER = { product: "product", released: "released" } as const;
 
-/** What a member of the family is (krizaka-internal#3913). */
-export type MemberKind = "company" | "blog" | "product" | "library" | "lab" | "github";
+/** What a member of the family is (krizaka-internal#3913). `method`: how the products are built (Krizaka Agents), not one of them. */
+export type MemberKind = "company" | "blog" | "product" | "method" | "library" | "lab" | "github";
 
 /** One status set for everything the family shows: the product statuses, plus `released` and `retired`. */
 export type MemberStatus = ProductStatus | "released" | "retired";

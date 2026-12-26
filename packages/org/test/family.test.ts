@@ -7,23 +7,16 @@ import { brands, family, familyEntry, familyName, org, orgSchema } from "../src"
 describe("the family's names", () => {
   it("calls the company Krizaka and every product by its own name, never prefixed", () => {
     expect(familyName("krizaka")).toBe("Krizaka");
-    const products = org.family.filter((e) => e.group === "products");
-    expect(products.map((e) => e.name)).toEqual(["Sovkora", "Verikora", "Folioviv", "Kridoc"]);
-    for (const p of products) {
+    expect(org.products.map((p) => p.name)).toEqual(["Sovkora", "Verikora", "Folioviv", "Kridoc"]);
+    for (const p of org.products) {
       expect(p.name).not.toMatch(/^Krizaka /);
-      expect(p.short).toBe(p.name);
+      expect(familyEntry(p.id).short).toBe(p.name);
     }
   });
 
   it("calls every library and tool « Krizaka <X> », its short name the <X>", () => {
     const libraries = org.family.filter((e) => e.group === "open-source");
-    expect(libraries.map((e) => e.name)).toEqual([
-      "Krizaka UI",
-      "Krizaka Java",
-      "Krizaka TypeScript",
-      "Krizaka Lab",
-      "Krizaka Rust",
-    ]);
+    expect(libraries.map((e) => e.name)).toEqual(["Krizaka UI", "Krizaka Java", "Krizaka TypeScript", "Krizaka Rust"]);
     for (const l of libraries) expect(l.name).toBe(`Krizaka ${l.short}`);
   });
 
@@ -52,6 +45,11 @@ describe("the family's names", () => {
 
   it("refuses an unknown id", () => {
     expect(() => familyName("krizaka-ts")).toThrow(/Unknown/);
+  });
+
+  it("still names a private member for its own site, and lists it nowhere", () => {
+    expect(familyName("lab")).toBe("Krizaka Lab");
+    expect(() => familyEntry("lab")).toThrow(/Unknown/);
   });
 });
 
@@ -108,23 +106,61 @@ describe("the family table", () => {
     expect(org.sites.map((s) => s.id)).not.toContain("rust");
   });
 
-  it("keeps Krizaka Agents private and out of every public view", () => {
-    const agents = family.find((m) => m.id === "agents");
-    expect(agents).toMatchObject({ kind: "product", visibility: "private" });
-    expect(agents?.urls.repo).toBeNull();
-    expect(org.products.map((p) => p.id)).not.toContain("agents");
-    expect(org.sites.map((s) => s.id)).not.toContain("agents");
-    expect(org.family.map((e) => e.id)).not.toContain("agents");
-    expect(brands.map((b) => b.id)).not.toContain("agents");
-    // Its footer selection (`footer.sites.agents`, krizaka-internal#3563) is the one key it may have: a selection, not a view.
+  // krizaka-internal#8166: agents.krizaka.com answers since 2026-12-25; the lab is parked.
+  it("lists Krizaka Agents with its site and no repository, and not the lab", () => {
+    const ids = org.members.map((m) => m.id);
+    expect(ids).toContain("agents");
+    expect(ids).not.toContain("lab");
+    expect(familyEntry("agents")).toMatchObject({
+      name: "Krizaka Agents",
+      group: "products",
+      url: "https://agents.krizaka.com",
+      repo: null,
+    });
+    // Its footer selection (`footer.sites.lab`, krizaka-internal#3563) is the one key a private member has: a selection, not a view.
     const { sites: _selections, ...footer } = org.footer;
-    expect(JSON.stringify({ ...org, footer })).not.toMatch(/agents/i);
+    expect(JSON.stringify({ ...org, footer })).not.toMatch(/Krizaka Lab|krizaka-lab|lab\.krizaka/);
+  });
+
+  it("says Krizaka Agents is a method: in the family, never among the products or the brands", () => {
+    expect(family.find((m) => m.id === "agents")?.kind).toBe("method");
+    for (const list of [org.products, org.sites, brands]) expect(list.map((x) => x.id)).not.toContain("agents");
+  });
+
+  it("claims nothing a member does not do: no registry denied, no open build, no filing (krizaka-internal#8166)", () => {
+    const untrue =
+      /registre|registry|à la vue de tous|in the open|open[- ]source|classés|retrouvables|\bfiled\b|findable/i;
+    for (const m of org.members)
+      for (const line of [m.words.line.fr, m.words.line.en]) expect(line, m.id).not.toMatch(untrue);
+    const lineOf = (id: string) => org.members.find((m) => m.id === id)?.words.line;
+    expect(lineOf("krizaka")).toEqual({
+      fr: "Technologies Krizaka : des logiciels pour les entreprises d'ici.",
+      en: "Technologies Krizaka: software for local businesses.",
+    });
+    expect(lineOf("kridoc")).toEqual({
+      fr: "Kridoc : les documents que vos clients vous confient, gardés au Canada.",
+      en: "Kridoc: the documents your clients entrust to you, kept in Canada.",
+    });
+    expect(lineOf("agents")).toEqual({
+      fr: "Krizaka Agents : la méthode avec laquelle nos produits sont faits.",
+      en: "Krizaka Agents: the method our products are built with.",
+    });
+  });
+
+  it("names no registry in Krizaka Java's sentence, in either language", () => {
+    const java = family.find((m) => m.id === "java")?.words.line;
+    expect(java).toEqual({
+      fr: "Briques Spring Boot des services Krizaka.",
+      en: "Spring Boot building blocks for Krizaka services.",
+    });
+    expect(`${java?.fr} ${java?.en}`).not.toMatch(/regist|maven|github|npm/i);
   });
 
   it("requires a bird of every member whose site is live, and the date of a release", () => {
     for (const m of family) {
-      // Rust has no bird yet: its site is a link, not an entry of org.sites (which needs a bird).
-      if (m.urls.siteLive && m.kind !== "github" && m.id !== "rust") expect(m.mascot, m.id).toBeDefined();
+      // Rust and Krizaka Agents have no bird: their site is a link, not an entry of org.sites (which needs a bird).
+      if (m.urls.siteLive && m.kind !== "github" && !["rust", "agents"].includes(m.id))
+        expect(m.mascot, m.id).toBeDefined();
       if (m.status === "released" && m.kind === "product") expect(m.releasedAt, m.id).toBeDefined();
     }
   });
@@ -132,8 +168,8 @@ describe("the family table", () => {
   it("validates against the JSON Schema, and refuses a private row", () => {
     const validate = new Ajv2020({ strict: false, allErrors: true }).compile(orgSchema);
     expect(validate(JSON.parse(JSON.stringify(org))), JSON.stringify(validate.errors)).toBe(true);
-    const agents = family.find((m) => m.id === "agents");
-    expect(validate({ ...org, members: [...org.members, agents] })).toBe(false);
+    const lab = family.find((m) => m.id === "lab");
+    expect(validate({ ...org, members: [...org.members, lab] })).toBe(false);
   });
 });
 
@@ -184,7 +220,7 @@ describe("the home of a member (krizaka-internal#4214)", () => {
 
   it("requires steps for a product, not for a library", () => {
     const { steps: _steps, ...bare } = home;
-    for (const id of ["sovkora", "verikora", "folioviv", "kridoc"])
+    for (const id of ["sovkora", "verikora", "folioviv", "kridoc", "agents"])
       expect(validate(withHome(id, bare)), id).toBe(false);
     expect(validate(withHome("ts", bare))).toBe(true);
   });

@@ -31,20 +31,28 @@ describe("krizaka-family render", () => {
       "Krizaka TypeScript",
       "Krizaka Java",
       "Krizaka Rust",
-      "Krizaka Lab",
+      "Krizaka Agents",
     ]) {
       expect(out).toContain(`**[${name}](`);
     }
-    expect(out.match(/In development\./g)).toHaveLength(4);
+    expect(out.match(/In development\./g)).toHaveLength(5);
     expect(out).toContain("(https://rust.krizaka.com)");
     expect(out).not.toContain("(https://github.com/krizaka/krizaka-rust)");
-    expect(out).not.toContain("agents");
+    expect(out).not.toContain("krizaka-agents");
     expect(findCodeNames(out)).toEqual([]);
     for (const m of family.filter((x) => x.visibility === "private")) expect(out).not.toContain(m.name);
   });
 
   it("links a site only while it answers: Rust's answers, so the readme links it", () => {
     expect(renderSurface("repo-readme", "en")).toContain("(https://rust.krizaka.com)");
+  });
+
+  it("names in a bio the products only: the method is not one of them", () => {
+    for (const surface of ["founder-bio", "social-bios"] as const)
+      for (const lang of ["en", "fr"] as const) {
+        expect(renderSurface(surface, lang)).toContain("Kridoc");
+        expect(renderSurface(surface, lang)).not.toContain("Agents");
+      }
   });
 
   it("keeps every social bio inside its limit", () => {

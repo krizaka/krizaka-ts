@@ -1,5 +1,6 @@
 import { family } from "../family";
 import type { FamilyGroup, FamilyMember, Localized, MemberStatus } from "../org.types";
+import { MEMBER } from "../org.types";
 
 /** What a surface shows: a block between two markers, or a bio text. */
 export const SURFACES = [
@@ -63,7 +64,10 @@ const section = (group: "products" | "open-source", lang: Lang, level: string): 
 
 const block = (lines: string[]): string => [START, ...lines, END].join("\n");
 
-const names = (group: FamilyGroup): string[] => publicMembers(group).map((m) => m.name);
+/** The names a bio gives: the products, not the method they are built with. */
+const PRODUCT_NAMES = publicMembers("products")
+  .filter((m) => m.kind === MEMBER.product)
+  .map((m) => m.name);
 const AND: Localized = { en: "and", fr: "et" };
 const list = (items: string[], lang: Lang): string => {
   if (items.length < 2) return items[0] ?? "";
@@ -72,16 +76,16 @@ const list = (items: string[], lang: Lang): string => {
 
 const bio = (lang: Lang): string =>
   lang === "fr"
-    ? `Fondateur de Krizaka, Montréal. Je construis ${list(names("products"), lang)}.`
-    : `Founder of Krizaka, Montréal. Building ${list(names("products"), lang)}.`;
+    ? `Fondateur de Krizaka, Montréal. Je construis ${list(PRODUCT_NAMES, lang)}.`
+    : `Founder of Krizaka, Montréal. Building ${list(PRODUCT_NAMES, lang)}.`;
 
 const socialBios = (lang: Lang): string =>
   Object.entries(SOCIAL_LIMITS)
     .map(([network, limit]) => {
       const text =
         lang === "fr"
-          ? `Krizaka, Montréal : ${names("products").join(", ")}. krizaka.com`
-          : `Krizaka, Montréal: ${names("products").join(", ")}. krizaka.com`;
+          ? `Krizaka, Montréal : ${PRODUCT_NAMES.join(", ")}. krizaka.com`
+          : `Krizaka, Montréal: ${PRODUCT_NAMES.join(", ")}. krizaka.com`;
       return `## ${network} (${limit})\n${text}`;
     })
     .join("\n\n");

@@ -65,6 +65,7 @@ export type { CheckResult, Lang, Surface } from "./render/surfaces";
 export { checkSurface, renderSurface, SURFACES } from "./render/surfaces";
 export { appSchema, orgSchema } from "./schema";
 
+import { family } from "./family";
 import { org } from "./org";
 import type { Localized, ResolvedFooter } from "./org.types";
 
@@ -74,13 +75,21 @@ export const localized = (text: Localized, locale: string): string => (locale ==
 /** The footer line of the family, « Une entreprise de Technologies Krizaka · Fait à Montréal ». */
 export const footerLine = (locale: string): string => localized(org.footer.line, locale);
 
-/** A name of the family by id (`familyName("ts")` → « Krizaka TypeScript »): the only way a site writes one. */
+/** An entry of the family every site lists, by id. A private member is not one. */
 export const familyEntry = (id: string) => {
   const entry = org.family.find((e) => e.id === id);
   if (!entry) throw new Error(`Unknown Krizaka family entry "${id}".`);
   return entry;
 };
-export const familyName = (id: string): string => familyEntry(id).name;
+/**
+ * A name of the family by id (`familyName("ts")` → « Krizaka TypeScript »): the only way a site writes one. It reads the whole
+ * table, so the site of a private member (the lab) still says its own name.
+ */
+export const familyName = (id: string): string => {
+  const member = family.find((m) => m.id === id);
+  if (!member) throw new Error(`Unknown Krizaka family entry "${id}".`);
+  return member.name;
+};
 
 /**
  * What the footer of a site shows, resolved from the org data (`footer.sites`): the family groups with their entries, the social
