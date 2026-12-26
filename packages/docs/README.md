@@ -1,57 +1,78 @@
 # @krizaka/docs
 
-The documentation module of every Krizaka product (krizaka-internal#763). Its first part: **the user manual, generated at build
-from the code**. The design: [docs/design/manual.md](../../docs/design/manual.md).
+The user guide of a Krizaka product: one page per task, in French and in English, typed files beside the product's code. The design:
+[docs/design/manual.md](../../docs/design/manual.md).
 
-- The functional text lives next to the screen: a `manual.ts` beside each `page.tsx`, `export const manual = screen({ … })`, in
-  French and English, referencing what the code already holds (the route handler, the input schema, the error codes, the journey).
-- The extractor reads the product's **TypeScript program** (never the source as text) and checks every block against the code.
-- A screen without its text, a stale route, an undescribed field, an unknown error code or a journey whose steps drifted **fails
-  the build**: a stale page cannot be published.
-- It draws nothing: the pages are Markdown for `DocsArticlePage` and `Markdown` of `@krizaka/ui`.
+- A page is a task of the person who reads it, not a screen: « Vérifier un document ». It says the result, the steps and the limits.
+- A button is quoted by its key, `[[shell.check]]`: the guide shows the product's own words, and follows them when they change.
+- One function finds the page of a screen; another says, in the product's tests, what no longer matches the product.
+- It draws nothing: the pages are Markdown for `DocsHubPage`, `DocsArticlePage` and `Markdown` of `@krizaka/ui`. No dependency.
+
+## Write a page
 
 ```ts
-// app/[locale]/(app)/app/check/manual.ts — next to the page
-import { screen } from "@krizaka/docs";
+// help/check-a-document.ts
+import { task } from "@krizaka/docs";
 
-export const manual = screen({
+export const page = task({
   title: { en: "Check a document", fr: "Vérifier un document" },
-  summary: {
-    en: "Drop a document; Acme reads it and checks it.",
-    fr: "Déposez un document ; Acme le lit et le vérifie.",
-  },
-  actions: [
+  result: { en: "You get a report.", fr: "Vous obtenez un rapport." },
+  screens: ["/app/check"], // the screens whose help entry opens this page, without the language
+  steps: [
+    { en: "Press « [[shell.check]] ».", fr: "Appuyez sur « [[shell.check]] »." },
+    { en: "Drop your file.", fr: "Déposez votre fichier." },
+  ],
+  notes: [
     {
-      route: "POST /api/documents",
-      title: { en: "Upload a document", fr: "Envoyer un document" },
-      does: { en: "…", fr: "…" },
-      input: UploadBody, // zod or any Standard Schema: each input field must be described
-      fields: { kind: { en: "What the document is.", fr: "Ce qu’est le document." } },
-      errors: [CODE.tooLarge],
+      title: { en: "Accepted files", fr: "Fichiers acceptés" },
+      text: { en: "[[library.hint]]", fr: "[[library.hint]]" },
     },
   ],
-  howTo: [{ journey: "start-a-check", title: { en: "…", fr: "…" }, steps: [/* one per step of the journey */] }],
 });
 ```
 
-```ts
-// scripts/gen-manual.mjs — at build
-import { buildManual, programOf } from "@krizaka/docs/extract";
-import { manualDocuments } from "@krizaka/docs";
+A text without its French or its English does not compile. `steps: []` when the page explains rather than guides.
 
-const manual = buildManual({
-  program: programOf("tsconfig.json"),
-  app: path.resolve("app"),
-  screens: path.resolve("app/[locale]/(app)"),
-  errors: { en: en.console.errors, fr: fr.console.errors },
-  journeys, // e2e/journeys/journeys.json, with the paths of their recordings
-  pending: [], // screens not documented yet: only goes down
-}); // throws ManualError (MANUAL_INCOMPLETE) with every gap
-writeFileSync(
-  "lib/generated/manual.json",
-  JSON.stringify({ en: manualDocuments(manual, "en"), fr: manualDocuments(manual, "fr") }),
-);
+## The guide
+
+```ts
+// help/index.ts
+import { defineHelp } from "@krizaka/docs";
+import { page as checkADocument } from "./check-a-document";
+
+export const help = defineHelp({
+  base: "/help", // without the language
+  pages: { "check-a-document": checkADocument }, // in reading order, each under the name of its file
+  label: (locale, key) => dictionary[locale][key], // the dictionary, never the translator: undefined when it is missing
+});
 ```
 
-- `@krizaka/docs`: `screen`, the types of a block and of a page, `ManualError`, `manualDocuments` / `manualMarkdown`, `slugOf`. No dependency.
-- `@krizaka/docs/extract`: `buildManual`, `readManual` (the manual and its problems), `programOf`. Needs `typescript` (peer).
+- `help.documents(locale)`: each page as `{ page, href, title, description, markdown }`, in the order of `pages`.
+- `HELP_WORDS[locale]`: the guide's own words, its title and the text of the link to the contact form.
+
+## The help entry of a screen
+
+```ts
+// on the server: only the addresses go to the browser
+const routes = helpRoutes(help); // { "/app/check": "check-a-document" }
+
+// in the browser
+import { helpHref } from "@krizaka/docs/link";
+helpHref("/help", routes, "/fr/app/check"); // "/fr/help/check-a-document"
+```
+
+It leads to the contents when no page names the screen, or when several do. `[id]` matches one segment, `[...path]` the rest, and a
+literal segment wins over a dynamic one.
+
+## Keep it true
+
+```ts
+// help/help.test.ts
+import { helpProblems } from "@krizaka/docs/check";
+
+expect(helpProblems(help, "app")).toEqual([]); // the folder of the app router: "app", "src/app"
+```
+
+One sentence per gap, with its page: an empty text, a quoted label that is missing or takes a parameter, a screen that is gone, a
+page file that `pages` does not hold, and a screen that no page names but whose address reads as another's (`/invoices/new` for
+`/invoices/[id]`): name it in the page it belongs to.
