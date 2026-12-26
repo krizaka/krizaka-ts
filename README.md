@@ -7,7 +7,7 @@
 
 # krizaka-ts
 
-> Shared TypeScript building blocks
+> TypeScript building blocks for server and client, published on npm under @krizaka/.
 
 **Site** · ![public](https://img.shields.io/badge/public-3e76a8)
 <!-- product-readme:head:end -->
