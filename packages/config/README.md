@@ -360,6 +360,14 @@ Tests: `test/hooks-*.test.ts` (a real git repository per test: a refused and a p
 
 In a pnpm workspace, a dependency that names another package of the same workspace is written `workspace:`, never a registry range: a range goes stale once the dependency is versioned (`^0.1.0` against 0.4.0), `changeset version` fails and no Version Packages pull request is opened. Run `npx --yes -p @krizaka/config krizaka-workspace-guard` from the repository root (it reads `pnpm-workspace.yaml`); it exits 1 and lists each offending dependency. Peer ranges are a published contract and stay. Rule `workspace-guard` of the org registry (krizaka/.github#388).
 
+It also holds **one version per repository** (krizaka-internal#8352). In a workspace that publishes two packages or more with Changesets, it refuses:
+
+- a public package that the `fixed` group of `.changeset/config.json` does not hold, or that `ignore` names;
+- a second `fixed` group;
+- two versions in the group when no changeset waits: the next release aligns them, so one that waits is enough.
+
+Write the group as a pattern, `"fixed": [["@krizaka/*"]]`: a new package is then in it from its first day.
+
 ## The steps of a release (`krizaka-family`)
 
 For a repository that releases its packages together. `pnpm -r publish` does the publishing: in the order of the dependencies, one package at a time, without those npm has, and it stops at the first refusal. The command does what comes around it, in the Release workflow:
