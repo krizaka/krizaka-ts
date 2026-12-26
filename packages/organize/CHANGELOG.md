@@ -1,5 +1,12 @@
 # @krizaka/organize
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+  - @krizaka/db@0.4.0
+
 ## 0.6.0
 
 ### Minor Changes

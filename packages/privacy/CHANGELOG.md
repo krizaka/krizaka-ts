@@ -1,5 +1,15 @@
 # @krizaka/privacy
 
+## 0.2.6
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+- Updated dependencies [82919a3]
+  - @krizaka/db@0.4.0
+  - @krizaka/time@0.3.0
+  - @krizaka/settings@0.7.2
+
 ## 0.2.5
 
 ### Patch Changes

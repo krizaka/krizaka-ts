@@ -1,5 +1,12 @@
 # @krizaka/resilience
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [82919a3]
+  - @krizaka/time@0.3.0
+
 ## 0.1.0
 
 ### Minor Changes

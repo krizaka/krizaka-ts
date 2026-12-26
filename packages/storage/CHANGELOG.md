@@ -1,5 +1,13 @@
 # @krizaka/storage
 
+## 0.14.1
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+  - @krizaka/db@0.4.0
+  - @krizaka/settings@0.7.2
+
 ## 0.14.0
 
 ### Minor Changes

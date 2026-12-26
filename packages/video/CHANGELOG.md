@@ -1,5 +1,12 @@
 # @krizaka/video
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [dab0eff]
+  - @krizaka/db@0.4.0
+
 ## 0.2.2
 
 ### Patch Changes
