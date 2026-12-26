@@ -67,7 +67,7 @@
     }
   },
   "devDependencies": {
-    "@krizaka/a11y-audit": "0.2.0",
+    "@krizaka/a11y-audit": "0.3.0",
     "@krizaka/config": "workspace:^",
     "@types/node": "^22.10.0",
     "eslint": "^9.39.0",

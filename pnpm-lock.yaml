@@ -691,8 +691,8 @@ importers:
   packages/page-audit:
     devDependencies:
       '@krizaka/a11y-audit':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       '@krizaka/config':
         specifier: workspace:^
         version: link:../config
@@ -1761,8 +1761,8 @@ packages:
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
 
-  '@krizaka/a11y-audit@0.2.0':
-    resolution: {integrity: sha512-hRQwJuX3PCtJdc6M3KkT+WwyluV8WVW2pGenZIE/qNC7pcGpkrcIqwFb5gauu7JcJkhraekto/egOIX4QLfm1g==}
+  '@krizaka/a11y-audit@0.3.0':
+    resolution: {integrity: sha512-GzwXMti1MDml7LpV7E9bxXst/kXapPf9yiOPbO1CaxpZrIzzz7JWFttCXgX6CEgz6mbuk2v2No+O56vMHloj8g==}
     engines: {node: '>=22'}
 
   '@krizaka/icons@0.12.0':
@@ -6714,7 +6714,7 @@ snapshots:
 
   '@js-sdsl/ordered-map@4.4.2': {}
 
-  '@krizaka/a11y-audit@0.2.0':
+  '@krizaka/a11y-audit@0.3.0':
     dependencies:
       axe-core: 4.11.0
 
