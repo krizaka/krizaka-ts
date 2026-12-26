@@ -50,7 +50,7 @@ jobs:
       # repository of krizaka/.github's release-consumers.json that depends on a package of the list gets a `krizaka-release`
       # dispatch and its bump-krizaka.yml opens the bump pull request. The conformance matrix (release-propagation) proves it landed.
       - if: steps.release.outputs.packages != '' && vars.RELEASE_APP_ID != ''
-        uses: krizaka/.github/actions/dispatch-release@9bc5ed57ae199818afe568ce4db4885d118968ee # main
+        uses: krizaka/.github/actions/dispatch-release@4b949ddf19ec74552ad86c4d583e1ee8fc36589c # main
         with:
           packages: ${{ steps.release.outputs.packages }}
           app-id: ${{ vars.RELEASE_APP_ID }}
@@ -71,7 +71,7 @@ jobs:
       # org.json changes in place (the stable name), so the pull zone is purged right after the publish (krizaka/.github#303).
       # The hashed copies are immutable and never purged. Needs the organisation secret MEDIA_ACCOUNT_API_KEY (the Bunny account key).
       - if: steps.release.outputs.packages != ''
-        uses: krizaka/.github/actions/cdn-purge@734d86b5a26a7e8f800596ac0f978eb0d43d58e2 # main (krizaka/.github#303)
+        uses: krizaka/.github/actions/cdn-purge@4b949ddf19ec74552ad86c4d583e1ee8fc36589c # main (krizaka/.github#303)
         with:
           urls: https://krizaka-assets.b-cdn.net/org/v1/org.json
           account-key: ${{ secrets.MEDIA_ACCOUNT_API_KEY }}
