@@ -1,6 +1,6 @@
-# On every push to main (the Docs site workflow publishes it), after the docs site is published to GitHub Pages (krizaka-internal#4149): wait until the Pages copy serves this commit (/build.json).
-# ts.krizaka.com still points at DigitalOcean, so the request is sent to GitHub's servers with the site's Host header
-# (curl --connect-to, plain HTTP: no certificate exists for the custom domain until the DNS moves). It keeps working after the cut-over.
+# On every push to main the Docs site workflow (site.yml) publishes ts.krizaka.com on GitHub Pages: wait until the live site serves
+# this commit (/build.json), then the family's SEO guard on the live host, with the arguments site.yml uses on the build.
+# Red files one alert in krizaka-internal, never an issue in this public repository.
 name: Post-deploy check
 
 on:
@@ -13,26 +13,17 @@ permissions:
 
 concurrency:
   group: post-deploy
-  cancel-in-progress: true
+  cancel-in-progress: true # a newer push is the build the site will serve: the older wait would only time out
 
 jobs:
   post-deploy:
-    name: Pages serves the commit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      EXPECT: ${{ github.sha }}
-    steps:
-      - name: /build.json on Pages equals the commit
-        run: |
-          for i in $(seq 1 40); do
-            body=$(curl -fsS --max-time 20 --connect-to ts.krizaka.com:80:krizaka.github.io:80 http://ts.krizaka.com/build.json || true)
-            if printf '%s' "$body" | grep -q "\"commit\":\"$EXPECT\""; then
-              echo "Pages serves $EXPECT"
-              exit 0
-            fi
-            echo "attempt $i: not yet ($body)"
-            sleep $((i < 10 ? 10 : 20))
-          done
-          echo "::error::Pages never served $EXPECT"
-          exit 1
+    permissions:
+      contents: read
+    uses: krizaka/.github/.github/workflows/post-deploy.yml@734d86b5a26a7e8f800596ac0f978eb0d43d58e2 # main
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }} # the org app that files a red check in krizaka-internal
+    with:
+      site-url: https://ts.krizaka.com
+      version-url: https://ts.krizaka.com/build.json
+      expect: ${{ github.sha }}
+      seo-args: "--types WebSite,SoftwareSourceCode --limit 60"
