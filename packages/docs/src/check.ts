@@ -24,6 +24,8 @@ const INDEX = "index";
 /** A message that is not complete by itself: an ICU argument (`{count}`) or a tag the product fills (`<link>`). */
 const PARAMETER = /\{|<\w/;
 
+const inOrder = (a: string, b: string) => a.localeCompare(b);
+
 /** Is the folder part of an address? Not a group `(app)`, a slot `@panel` nor the language. */
 const isInAddress = (folder: string) => !(/^\(.*\)$/.test(folder) || folder.startsWith("@") || folder === "[locale]");
 
@@ -90,7 +92,7 @@ function borrowedPages(pages: Help["pages"], screens: ReadonlySet<string>): stri
   const routes = helpRoutes({ pages });
   return [...screens]
     .filter((screen) => !(screen in routes))
-    .sort()
+    .sort(inOrder)
     .flatMap((screen) => {
       const page = helpHref("", routes, screen).slice(1);
       return page
@@ -103,13 +105,14 @@ function borrowedPages(pages: Help["pages"], screens: ReadonlySet<string>): stri
 
 /**
  * One sentence per gap between a guide and its product, empty when there is none: a text missing in one language, a quoted label the
- * product no longer has or that needs a value, a screen that is gone or that opens the page of another, a page file that `pages` does not hold. `appDir` is the folder
- * of the app router (`app`, `src/app`), read as it is. Throws when that folder or the help folder is not there.
+ * product no longer has or that needs a value, a screen that is gone or that opens the page of another, a page file that `pages` does
+ * not hold. `appDir` is the folder of the app router (`app`, `src/app`), read as it is. Throws when that folder or the help folder is
+ * not there.
  */
 export function helpProblems({ pages, label }: Pick<Help, "pages" | "label">, appDir: string): string[] {
   const screens = screensOf(appDir);
-  const files = readdirSync(helpFolderOf(appDir)).map((file) => PAGE_FILE.exec(file)?.[1]);
-  const forgotten = files.filter((name) => name !== undefined && name !== INDEX && !(name in pages)).sort();
+  const files = readdirSync(helpFolderOf(appDir)).flatMap((file) => PAGE_FILE.exec(file)?.[1] ?? []);
+  const forgotten = files.filter((name) => name !== INDEX && !(name in pages)).sort(inOrder);
   return [
     ...Object.entries(pages).flatMap(([name, page]) =>
       pageProblems(page, label, screens).map((problem) => `${name}: ${problem}`),
