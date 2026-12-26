@@ -54,7 +54,7 @@ jobs:
           BODY: ${{ matrix.body }}
         run: printf '%s\n' "$BODY" > "$RUNNER_TEMP/org-urls-body.md"
       - name: Raise the alert (dead URLs) or clear it
-        uses: krizaka/.github/actions/alert-issue@734d86b5a26a7e8f800596ac0f978eb0d43d58e2 # main (the alert-issue action, as stale-videos)
+        uses: krizaka/.github/actions/alert-issue@4b949ddf19ec74552ad86c4d583e1ee8fc36589c # main (the alert-issue action, as stale-videos)
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
