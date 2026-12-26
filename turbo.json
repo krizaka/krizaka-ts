@@ -14,7 +14,14 @@
     "test": {
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"],
-      "passThroughEnv": ["DATABASE_URL", "ORGANIZE_DB_IT", "STORAGE_DB_IT", "STORAGE_S3_IT", "STORAGE_SCAN_IT"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "ORGANIZE_DB_IT",
+        "STORAGE_DB_IT",
+        "STORAGE_S3_IT",
+        "STORAGE_SCAN_IT",
+        "VITEST_MAX_WORKERS"
+      ]
     },
     "check": {
       "dependsOn": ["^build", "^check"],
