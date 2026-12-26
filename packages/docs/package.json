@@ -1,6 +1,6 @@
 {
   "name": "@krizaka/docs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The user guide of a Krizaka product: one page per task, in French and in English, typed files beside the product's code. The button names are the product's own, quoted by key; one function finds the page of a screen, another says in the product's tests what no longer matches the product.",
   "keywords": [
     "krizaka",
