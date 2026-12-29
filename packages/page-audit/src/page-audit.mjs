@@ -382,12 +382,16 @@ function emptyControlsOf() {
   return [...new Set(found)].slice(0, 3);
 }
 
-/** Elements whose inline style carries a colour that is not a token (`var(--kz-*)`). */
-function hardColorsOf() {
-  return [...document.querySelectorAll("[style]")].filter(
-    (e) =>
-      /#[0-9a-f]{3,8}\b|rgba?\(/i.test(e.getAttribute("style") || "") && !/var\(/.test(e.getAttribute("style") || ""),
-  ).length;
+/** Elements whose inline style carries a colour that is not a token (`var(--kz-*)`); a declaration with `light-dark(` holds both themes and is not counted. */
+export function hardColorsOf() {
+  const hardIn = (style) => /#[0-9a-f]{3,8}\b|rgba?\(/i.test(style) && !/var\(/.test(style);
+  return [...document.querySelectorAll("[style]")].filter((e) => {
+    const oneTheme = (e.getAttribute("style") || "")
+      .split(";")
+      .filter((declaration) => !declaration.includes("light-dark("))
+      .join(";");
+    return hardIn(oneTheme);
+  }).length;
 }
 
 /**

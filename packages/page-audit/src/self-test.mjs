@@ -6,6 +6,7 @@ import {
   CARD_OVER_NEXT,
   CHROME_BAD,
   CHROME_FINE,
+  COLOURS_BOTH_THEMES,
   COLUMN_CUT,
   CONTROLS_FINE,
   CONTROLS_OVERLAP,
@@ -83,6 +84,7 @@ const FINES_STRICT = [
   ["controls side by side, in a label, in a scroller", CONTROLS_FINE, { controlOverlaps: true }],
   ["controls of 44 px and an inline link", TARGETS_FINE, { smallTargets: true }],
   ["a map that is not drawn (display none)", MAP_HIDDEN, { maps: true }],
+  ["an inline colour that holds both themes", COLOURS_BOTH_THEMES, { hardColors: true }],
 ];
 
 async function problemsOn(page, html, checks) {
