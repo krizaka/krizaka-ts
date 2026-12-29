@@ -57,6 +57,8 @@ export const BOX_TOO_WIDE = page(`<aside style="width:200px"><div style="width:5
 export const BROKEN_PARTS = page(
   `<img src="data:image/png;base64,AAAA" width="40" height="40" alt=""><a href="/" style="display:block;width:60px;height:60px"></a><p style="color:#ff0000">x</p>`,
 );
+/** A colour that holds both themes: `light-dark()` in an inline style is not hard-coded. */
+export const COLOURS_BOTH_THEMES = page(`<p style="color:light-dark(#111111, #eeeeee)">x</p>`);
 /** Chrome that fits the family: one footer naming Krizaka, a nav. */
 export const CHROME_FINE = `<!doctype html><html><body><nav>n</nav><main><p>Hello</p></main><footer>A Krizaka product</footer></body></html>`;
 export const CHROME_BAD = `<!doctype html><html><body><main><p>Hello</p></main><footer>one</footer><footer>two</footer></body></html>`;
