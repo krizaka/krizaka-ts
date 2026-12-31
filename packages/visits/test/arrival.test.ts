@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { arrivalOf, ARRIVALS_URL, countingRefused, firstVisitOf } from "../src/arrival";
+import { ARRIVALS_URL } from "../src/arrival";
+import { arrivalOf, countingRefused, firstVisitOf } from "../src/arrival-rules";
 
 const SITE = "www.verikora.com";
 const OPENING = { host: SITE, search: "", referrer: "", navigation: "navigate" };
@@ -28,6 +29,15 @@ describe("arrivalOf", () => {
       '{"referrer":"android-app://com.linkedin.android","source":"","first":"day"}',
     );
     expect(arrivalOf(OPENING, SITE, "")).toBe('{"referrer":"","source":"","first":""}');
+  });
+
+  it.each([
+    ["an address", "jane.doe%40example.com"],
+    ["a tag longer than a slug", "a".repeat(65)],
+  ])("leaves out a tag that is %s", (_name, tag) => {
+    expect(arrivalOf({ ...OPENING, search: `?utm_source=${tag}` }, SITE, "")).toBe(
+      '{"referrer":"","source":"","first":""}',
+    );
   });
 
   it.each([
@@ -69,6 +79,19 @@ describe("countingRefused", () => {
     expect(countingRefused("", null)).toBe(false);
   });
 
+  it("erases the date and refuses the visit even when the storage cannot keep the choice", () => {
+    const storage = memory();
+    storage.setItem("krizaka-visits-last", "2026-12-30");
+    const full = {
+      ...storage,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(countingRefused("?visits=off", full)).toBe(true);
+    expect(storage.kept.size).toBe(0);
+  });
+
   it("remembers « off » on the next visits, and « on » forgets it", () => {
     const storage = memory();
     expect(countingRefused("?visits=off", storage)).toBe(true);
@@ -80,12 +103,12 @@ describe("countingRefused", () => {
 
 describe("signalArrival", () => {
   const sendBeacon = vi.fn();
-  const open = (host: string, search = "", storage: unknown = memory()) => {
+  const open = (host: string, search = "", storage: unknown = memory(), { referrer = "", type = "navigate" } = {}) => {
     vi.stubGlobal("location", { host, search });
-    vi.stubGlobal("document", { referrer: "" });
+    vi.stubGlobal("document", { referrer });
     vi.stubGlobal("localStorage", storage);
     vi.stubGlobal("navigator", { sendBeacon });
-    vi.stubGlobal("performance", { getEntriesByType: () => [{ type: "navigate" }] });
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ type }] });
   };
   /** A fresh module is a freshly loaded page. */
   const load = async () => (await import("../src/arrival")).signalArrival;
@@ -98,6 +121,26 @@ describe("signalArrival", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("sends the previous site without its path, the link's tag and the first visit, and nothing else", async () => {
+    open(SITE, "?utm_source=LinkedIn&x=1", memory(), { referrer: "https://user:secret@www.linkedin.com/feed/?id=7" });
+    (await load())(SITE, new Date());
+    expect(sendBeacon.mock.calls).toEqual([
+      [ARRIVALS_URL, '{"referrer":"https://www.linkedin.com","source":"linkedin","first":"month"}'],
+    ]);
+  });
+
+  it.each([
+    ["a page of the same site", { referrer: `https://${SITE}/fr/` }],
+    ["a reload", { type: "reload" }],
+    ["the back button", { type: "back_forward" }],
+  ])("sends nothing after %s, and keeps no date", async (_name, opening) => {
+    const storage = memory();
+    open(SITE, "", storage, opening);
+    (await load())(SITE, new Date());
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(storage.kept.size).toBe(0);
   });
 
   it("signals once per loaded page, even when the component mounts again", async () => {

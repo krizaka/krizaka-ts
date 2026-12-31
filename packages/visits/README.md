@@ -40,5 +40,7 @@ signalArrival("www.example.com", new Date()); // in the browser, once the page i
 - **The privacy text first.** The site publishes the text that names these totals and the date kept in the browser before, or with, the signal.
 - The browser keeps the date of its last visit and sends only « first of the day », « first of the month » or neither. A browser is counted, not a person.
 - `?visits=off` at the end of an address of the site stops the count in that browser, on that site; `?visits=on` starts it again.
-- A check of the counter uses `?utm_source=control`: it is counted apart from the visits.
+- A tag that is not a short slug (`utmValue`) never leaves the browser.
+- A check of the counter uses `?utm_source=control`, in a private window: it is counted apart from the visits.
+- The page keeps the browser's usual `Referrer-Policy`, or `strict-origin-when-cross-origin`: with `no-referrer` or `same-origin` the counter cannot tell the site, and refuses the signal.
 - A site with a Content-Security-Policy adds the origin of `ARRIVALS_URL` to `connect-src`.
