@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -224,5 +226,120 @@ describe("krizaka-export-guard CLI", () => {
         [["demo-label", 3]],
       );
     });
+  });
+});
+
+describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => {
+  type Answer = { status?: number; body?: string; location?: string };
+  type Run = { status: number | null; stdout: string; stderr: string; asked: string[] };
+
+  /** A real site on a free port, and the guard run against it (not spawnSync: it would block the server). */
+  async function runAgainst(
+    site: Record<string, Answer>,
+    args: string[],
+    files: Record<string, string> = {},
+  ): Promise<Run> {
+    const asked: string[] = [];
+    const server = createServer((request, response) => {
+      const path = request.url ?? "";
+      asked.push(path);
+      const answer = site[path] ?? { status: 404 };
+      response.writeHead(answer.status ?? 200, {
+        "content-type": "text/html; charset=utf-8",
+        ...(answer.location ? { location: answer.location } : {}),
+      });
+      response.end(answer.body ?? "");
+    });
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+    const { port } = server.address() as AddressInfo;
+    const cwd = mkdtempSync(join(tmpdir(), "origin-"));
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(cwd, name), content);
+    const policyArgs = ["--product", "verikora", "--status", "development", "--code-name", "formername"];
+    try {
+      return await new Promise<Run>((done) => {
+        const child = spawn("node", [BIN, "--origin", `http://127.0.0.1:${port}`, ...policyArgs, ...args], { cwd });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (chunk) => (stdout += chunk));
+        child.stderr.on("data", (chunk) => (stderr += chunk));
+        child.on("close", (status) => done({ status, stdout, stderr, asked }));
+      });
+    } finally {
+      server.close();
+    }
+  }
+
+  it("an origin is checked route by route with the folder rules", async () => {
+    const clean = { body: "<h1>Verikora</h1><span>En développement</span>" };
+    const site = {
+      "/fr": clean,
+      "/en": clean,
+      "/fr/privacy": { body: "<p>privacy@krizaka.com</p>" },
+      "/unlisted": { body: "<a href='/fr/sign-in'>x</a>" },
+    };
+    const byRoute = await runAgainst(site, ["--route", "/fr", "--route", "/fr/privacy"]);
+    assert.equal(byRoute.status, 0, byRoute.stderr);
+    assert.deepEqual(byRoute.asked.sort(), ["/fr", "/fr/privacy"]);
+    const byFile = await runAgainst(site, ["--routes", "routes.json", "--route", "/fr"], {
+      "routes.json": '["/fr", "/en"]',
+    });
+    assert.equal(byFile.status, 0, byFile.stderr);
+    assert.deepEqual(byFile.asked.sort(), ["/en", "/fr"]);
+  });
+
+  it("a live page with a sign-in link, an amount, an e-mail or a dev host fails", async () => {
+    const r = await runAgainst(
+      {
+        "/fr": { body: "<a href='/fr/sign-in'>x</a>" },
+        "/fr/pricing": { body: "<p>99 $</p>" },
+        "/fr/contact": { body: "<p>a@b.com</p>" },
+        "/en": { body: "<p>\n<a href='https://dev.verikora.com/en'>x</a></p>" },
+      },
+      ["--route", "/fr", "--route", "/fr/pricing", "--route", "/fr/contact", "--route", "/en"],
+    );
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^\/fr:1 sign-in /m);
+    assert.match(r.stderr, /^\/fr\/pricing:1 amount /m);
+    assert.match(r.stderr, /^\/fr\/contact:1 email /m);
+    assert.match(r.stderr, /^\/en:2 dev-host /m);
+  });
+
+  it("a public route that does not answer 200 fails", async () => {
+    const r = await runAgainst(
+      { "/fr": { body: "<h1>Verikora</h1>" }, "/down": { status: 503 }, "/moved": { status: 307, location: "/fr" } },
+      ["--route", "/fr", "--route", "/down", "--route", "/moved", "--route", "/missing"],
+    );
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^\/down:0 unreachable .*503/m);
+    assert.match(r.stderr, /^\/moved:0 unreachable .*307/m);
+    assert.match(r.stderr, /^\/missing:0 unreachable .*404/m);
+    assert.doesNotMatch(r.stderr, /^\/fr:/m);
+    const silent = await runAgainst({}, ["--origin", "http://127.0.0.1:1", "--route", "/fr"]);
+    assert.equal(silent.status, 1);
+    assert.match(silent.stderr, /^\/fr:0 unreachable /m);
+  });
+
+  it("refuses a run that would check nothing, or another host than the origin", async () => {
+    const refused = async (args: string[], files?: Record<string, string>) =>
+      (await runAgainst({ "/fr": {} }, args, files)).status;
+    assert.equal(await refused([]), 2);
+    assert.equal(await refused(["out", "--route", "/fr"]), 2);
+    assert.equal(await refused(["--route", "fr"]), 2);
+    assert.equal(await refused(["--route", "//example.com/fr"]), 2);
+    assert.equal(await refused(["--routes", "routes.json"], { "routes.json": '{"fr":1}' }), 2);
+    assert.equal(await refused(["--routes", "absent.json"]), 2);
+    assert.equal(await refused(["--origin", "https://www.verikora.com/fr", "--route", "/fr"]), 2);
+  });
+
+  it("a folder is still checked as before", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "export-"));
+    mkdirSync(join(cwd, "out/fr"), { recursive: true });
+    writeFileSync(join(cwd, "out/fr/index.html"), "<p>99 $</p>");
+    const r = spawnSync("node", [BIN, "out", "--product", "p", "--status", "development", "--code-name", "x"], {
+      encoding: "utf8",
+      cwd,
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^fr[/\\]index\.html:1 amount /m);
   });
 });

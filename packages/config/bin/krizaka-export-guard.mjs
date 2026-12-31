@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// krizaka-export-guard <dir> --product <id> [--status <status>] [--licence <id>] [--allow-amount <"49 $">]... [--code-name <name>]...
-// Fails (exit 1, one `file:line rule message` per finding) when a product's public static export carries a sign-in link, a
+// krizaka-export-guard <dir> | --origin <url> (--route <path>... | --routes <file.json>)
+//   --product <id> [--status <status>] [--licence <id>] [--allow-amount <"49 $">]... [--code-name <name>]...
+// Fails (exit 1, one `file:line rule message` per finding) when a product's public face, a static export or a running site
+// (each public route of the origin, krizaka-internal#8034), carries a sign-in link, a
 // dev. host, a retired code name, an e-mail outside /privacy, an amount outside the allowed list, « Bientôt » / « Soon » on
 // an offer, another licence name or a status different from @krizaka/org (krizaka-internal#4148). Without --code-name and
 // --status the product's own @krizaka/org (resolved from the working directory) is the source.
@@ -22,6 +24,76 @@ function readTree(root, dir = root) {
   });
 }
 
+/** The entry, rebuilt one segment at a time from the directory listings under the working directory: never outside it. @param {string} base @param {string} wanted */
+function entryInside(base, wanted) {
+  let current = base;
+  for (const segment of wanted.split(/[\\/]/).filter((part) => part !== "" && part !== ".")) {
+    const entry = readdirSync(current).find((name) => name === segment);
+    if (entry === undefined) return undefined;
+    current = join(current, entry);
+  }
+  return current;
+}
+
+const ROUTE_TIMEOUT_MS = 30_000;
+
+/** @param {string} message @returns {never} */
+function refuseRun(message) {
+  console.error(`krizaka-export-guard: ${message}`);
+  process.exit(2);
+}
+
+/** The public routes to ask, each once: `--route` and the JSON list of `--routes`. @param {string[]} named @param {string | undefined} file */
+function routesOf(named, file) {
+  /** @type {unknown} */
+  let listed = [];
+  if (file !== undefined) {
+    try {
+      listed = JSON.parse(readFileSync(entryInside(process.cwd(), file) ?? "", "utf8"));
+    } catch {
+      refuseRun("--routes must be a JSON file inside the working directory.");
+    }
+  }
+  if (!Array.isArray(listed)) refuseRun('--routes must hold a list of paths, ["/fr", "/en"].');
+  const routes = [...new Set([...named, ...listed])];
+  if (routes.length === 0) refuseRun("--origin needs its public routes (--route or --routes): it would check nothing.");
+  // One leading slash: « //host » would leave the origin.
+  const wrong = routes.find((route) => typeof route !== "string" || !/^\/(?![/\\])/.test(route));
+  if (wrong !== undefined)
+    refuseRun(`a route is a path of the origin that starts with one « / »: ${JSON.stringify(wrong)}`);
+  return routes;
+}
+
+/** @param {string} value */
+function originOf(value) {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (!url || !/^https?:$/.test(url.protocol) || url.href !== `${url.origin}/`) {
+    refuseRun("--origin is a scheme and a host alone, https://www.example.com.");
+  }
+  return url.origin;
+}
+
+/**
+ * One public route of a running site: its page, or the finding that it does not answer 200 (a redirect is another route's page).
+ * @param {string} origin @param {string} route
+ * @returns {Promise<{ page: { path: string, content: string } } | { finding: { file: string, line: number, rule: string, message: string } }>}
+ */
+async function readRoute(origin, route) {
+  /** @param {string} message */
+  const unreachable = (message) => ({ finding: { file: route, line: 0, rule: "unreachable", message } });
+  try {
+    const response = await fetch(origin + route, { redirect: "manual", signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS) });
+    const content = await response.text();
+    return response.status === 200
+      ? { page: { path: route, content } }
+      : unreachable(`a public route answers 200, this one answered ${response.status}`);
+  } catch (error) {
+    return unreachable(
+      `a public route answers 200, this one did not answer (${error instanceof Error ? error.message : error})`,
+    );
+  }
+}
+
 /** @returns {Promise<any>} */
 async function loadOrg() {
   const url = createRequire(join(process.cwd(), "noop.js")).resolve("@krizaka/org");
@@ -32,6 +104,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     product: { type: "string" },
+    origin: { type: "string" },
+    route: { type: "string", multiple: true, default: [] },
+    routes: { type: "string" },
     status: { type: "string" },
     licence: { type: "string", default: "FSL-1.1-ALv2" },
     "allow-amount": { type: "string", multiple: true, default: [] },
@@ -39,9 +114,9 @@ const { values, positionals } = parseArgs({
   },
 });
 const [dir] = positionals;
-if (!dir || !values.product) {
+if (Boolean(dir) === Boolean(values.origin) || !values.product) {
   console.error(
-    "usage: krizaka-export-guard <dir> --product <id> [--status s] [--licence id] [--allow-amount a]... [--code-name n]...",
+    "usage: krizaka-export-guard (<dir> | --origin <url> (--route <path>... | --routes <file.json>)) --product <id> [--status s] [--licence id] [--allow-amount a]... [--code-name n]...",
   );
   process.exit(2);
 }
@@ -63,33 +138,41 @@ if (!status) {
   process.exit(2);
 }
 
-/** The folder, rebuilt one segment at a time from the directory listings under the working directory: never outside it. */
-/** @param {string} base @param {string} wanted */
-function folderInside(base, wanted) {
-  let current = base;
-  for (const segment of wanted.split(/[\\/]/).filter((part) => part !== "" && part !== ".")) {
-    const entry = readdirSync(current).find((name) => name === segment);
-    if (entry === undefined) return undefined;
-    current = join(current, entry);
+/** The files of the export folder. @param {string} wanted */
+function readFolder(wanted) {
+  const root = entryInside(process.cwd(), wanted);
+  if (root === undefined || !statSync(root).isDirectory()) {
+    refuseRun("the export folder must be an existing folder inside the working directory.");
   }
-  return current;
+  return readTree(root);
 }
 
-const root = folderInside(process.cwd(), dir);
-if (root === undefined || !statSync(root).isDirectory()) {
-  console.error("krizaka-export-guard: the export folder must be an existing folder inside the working directory.");
-  process.exit(2);
+/** @returns {Promise<{ files: { path: string, content: string }[], unanswered: import("../export-guard/export-guard.js").Finding[] }>} */
+async function readPublicFace() {
+  if (!values.origin) return { files: readFolder(dir ?? ""), unanswered: [] };
+  const origin = originOf(values.origin);
+  const answers = await Promise.all(
+    routesOf(values.route ?? [], values.routes).map((route) => readRoute(origin, route)),
+  );
+  return {
+    files: answers.flatMap((answer) => ("page" in answer ? [answer.page] : [])),
+    unanswered: answers.flatMap((answer) => ("finding" in answer ? [answer.finding] : [])),
+  };
 }
 
-const findings = checkExport(readTree(root), {
-  codeNames,
-  allowedAmounts: values["allow-amount"] ?? [],
-  licence: values.licence ?? "FSL-1.1-ALv2",
-  status,
-});
+const { files, unanswered } = await readPublicFace();
+const findings = [
+  ...unanswered,
+  ...checkExport(files, {
+    codeNames,
+    allowedAmounts: values["allow-amount"] ?? [],
+    licence: values.licence ?? "FSL-1.1-ALv2",
+    status,
+  }),
+];
 if (findings.length > 0) {
   console.error(findings.map(formatFinding).join("\n"));
-  console.error(`krizaka-export-guard: ${findings.length} finding(s) in the export of ${values.product}.`);
+  console.error(`krizaka-export-guard: ${findings.length} finding(s) in the public face of ${values.product}.`);
   process.exit(1);
 }
-console.log(`krizaka-export-guard: the export of ${values.product} is clean.`);
+console.log(`krizaka-export-guard: the public face of ${values.product} is clean.`);
