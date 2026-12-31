@@ -8,7 +8,8 @@
 // --status the product's own @krizaka/org (resolved from the working directory) is the source.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { checkExport, formatFinding } from "../export-guard/export-guard.js";
@@ -64,13 +65,27 @@ function routesOf(named, file) {
   return routes;
 }
 
-/** @param {string} value */
-function originOf(value) {
+/**
+ * The site to ask: this machine, or a host of ours. The address is rebuilt from the catalogue of `@krizaka/org`, never taken from the
+ * argument, so a wrong `--origin` cannot send the guard to another host.
+ * @param {string} value
+ */
+async function originOf(value) {
   const url = URL.canParse(value) ? new URL(value) : undefined;
-  if (!url || !/^https?:$/.test(url.protocol) || url.href !== `${url.origin}/`) {
+  if (!url || url.href !== `${url.origin}/`)
     refuseRun("--origin is a scheme and a host alone, https://www.example.com.");
+  if (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)) {
+    return `http://127.0.0.1:${Number(url.port || 80)}`;
   }
-  return url.origin;
+  const { org } = await loadOrg().catch(() => refuseRun("--origin of a live site needs @krizaka/org installed here."));
+  /** @type {string[]} */
+  const ours = org.members.flatMap((/** @type {{ urls: Record<string, unknown> }} */ member) =>
+    Object.values(member.urls).filter((address) => typeof address === "string"),
+  );
+  return (
+    ours.find((address) => address === url.origin) ??
+    refuseRun(`${url.origin} is not a site of @krizaka/org's catalogue.`)
+  );
 }
 
 /**
@@ -82,7 +97,10 @@ async function readRoute(origin, route) {
   /** @param {string} message */
   const unreachable = (message) => ({ finding: { file: route, line: 0, rule: "unreachable", message } });
   try {
-    const response = await fetch(origin + route, { redirect: "manual", signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS) });
+    const response = await fetch(new URL(route, origin), {
+      redirect: "manual",
+      signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
+    });
     const content = await response.text();
     return response.status === 200
       ? { page: { path: route, content } }
@@ -96,8 +114,10 @@ async function readRoute(origin, route) {
 
 /** @returns {Promise<any>} */
 async function loadOrg() {
-  const url = createRequire(join(process.cwd(), "noop.js")).resolve("@krizaka/org");
-  return import(url);
+  // Its entry is exported for `import` alone, which `createRequire` does not resolve: find the package, then its entry.
+  const manifest = createRequire(join(process.cwd(), "noop.js")).resolve("@krizaka/org/package.json");
+  const { exports } = JSON.parse(readFileSync(manifest, "utf8"));
+  return import(pathToFileURL(join(dirname(manifest), exports["."].import)).href);
 }
 
 const { values, positionals } = parseArgs({
@@ -150,7 +170,7 @@ function readFolder(wanted) {
 /** @returns {Promise<{ files: { path: string, content: string }[], unanswered: import("../export-guard/export-guard.js").Finding[] }>} */
 async function readPublicFace() {
   if (!values.origin) return { files: readFolder(dir ?? ""), unanswered: [] };
-  const origin = originOf(values.origin);
+  const origin = await originOf(values.origin);
   const answers = await Promise.all(
     routesOf(values.route ?? [], values.routes).map((route) => readRoute(origin, route)),
   );

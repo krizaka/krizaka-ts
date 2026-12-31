@@ -349,6 +349,7 @@ npx krizaka-export-guard --origin https://www.example.com --routes public-routes
 npx krizaka-export-guard --origin http://localhost:3000 --route /fr --route /fr/pricing --product <id>
 ```
 
+- The origin is this machine (`http://localhost:<port>`) or a site of the `@krizaka/org` catalogue, which must then be installed; any other host is refused.
 - `--routes` is a JSON list of paths (`["/fr", "/en"]`) in a file of the working directory; `--route` adds one; each is asked once.
 - A route that answers anything but 200, a redirect included, or that does not answer within 30 seconds is a finding (`unreachable`): list the route the redirect leads to.
 - No route is a refused run (exit 2), never a green one.

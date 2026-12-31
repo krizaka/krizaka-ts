@@ -331,6 +331,37 @@ describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => 
     assert.equal(await refused(["--origin", "https://www.verikora.com/fr", "--route", "/fr"]), 2);
   });
 
+  it("asks this machine or a site of @krizaka/org, never another host", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "origin-"));
+    const org = join(cwd, "node_modules/@krizaka/org");
+    mkdirSync(org, { recursive: true });
+    writeFileSync(
+      join(org, "package.json"),
+      '{"name":"@krizaka/org","type":"module","exports":{".":{"import":"./index.js"},"./package.json":"./package.json"}}',
+    );
+    writeFileSync(
+      join(org, "index.js"),
+      'export const CODE_NAMES = { formername: "p" }; export const org = { products: [{ id: "p", status: "development" }], members: [{ urls: { site: "http://ours.invalid" } }] };',
+    );
+    const ask = (origin: string, from = cwd) =>
+      spawnSync(
+        "node",
+        [BIN, "--origin", origin, "--route", "/fr", "--product", "p", "--status", "development", "--code-name", "x"],
+        { encoding: "utf8", cwd: from },
+      );
+    const other = ask("https://www.example.com");
+    assert.equal(other.status, 2);
+    assert.match(other.stderr, /not a site of @krizaka\/org's catalogue/);
+    const ours = ask("http://ours.invalid");
+    assert.equal(ours.status, 1, "the site is asked, and does not answer");
+    assert.match(ours.stderr, /^\/fr:0 unreachable /m);
+    assert.equal(
+      ask("https://www.example.com", mkdtempSync(join(tmpdir(), "origin-"))).status,
+      2,
+      "without the catalogue",
+    );
+  });
+
   it("a folder is still checked as before", () => {
     const cwd = mkdtempSync(join(tmpdir(), "export-"));
     mkdirSync(join(cwd, "out/fr"), { recursive: true });
