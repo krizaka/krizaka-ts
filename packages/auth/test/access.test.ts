@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as entry from "../src";
-import { ACCESS, accessRefusal, DOOR, doorOpen, parseAccess } from "../src/access";
+import { ACCESS, accessRefusal, DOOR, type Door, doorOpen, parseAccess } from "../src/access";
 
 const doors = Object.values(DOOR);
 
@@ -21,6 +21,12 @@ describe("the access of a running product", () => {
 
   it("invitation opens every door but public sign-up", () => {
     expect(doors.filter((door) => !doorOpen(ACCESS.invitation, door))).toEqual([DOOR.signUp]);
+  });
+
+  it("a door outside the set stays shut by invitation", () => {
+    for (const door of ["signUp", "register", "", undefined]) {
+      expect(doorOpen(ACCESS.invitation, door as Door), String(door)).toBe(false);
+    }
   });
 
   it("open opens every door", () => {

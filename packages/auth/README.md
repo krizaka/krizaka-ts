@@ -159,4 +159,6 @@ if (!doorOpen(access, DOOR.signIn)) {
 
 `DOOR` is the closed set of the ways in: sign-in, sign-up, invited sign-up, password reset, e-mail verification, session, API key, token link, webhook, OAuth callback, guest and download. The refusal is a 403 `application/problem+json` with `code: "ACCESS_CLOSED"` and no `Retry-After`. Read the value at run time, never at build: one build serves the three.
 
+By invitation, a federated sign-in must not become a public sign-up: hand `create` to `createFederatedSignIn` only when `doorOpen(access, DOOR.signUp)`. Without it, a stranger is refused (`NO_ACCOUNT`) and an account that exists still signs in.
+
 `sessionStoreContract` (from `@krizaka/auth/testkit`) is the contract every `SessionStore` adapter runs, memory and database alike.

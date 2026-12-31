@@ -46,10 +46,12 @@ export function parseAccess(raw: string | null | undefined): Access {
   return STATES.find((state) => state === wanted) ?? ACCESS.closed;
 }
 
-/** Whether a door is open: none when closed, all but the public sign-up by invitation, all when open. */
+const BY_INVITATION: ReadonlySet<Door> = new Set(Object.values(DOOR).filter((door) => door !== DOOR.signUp));
+
+/** Whether a door is open: none when closed, all but the public sign-up by invitation (a door outside the set stays shut), all when open. */
 export function doorOpen(access: Access, door: Door): boolean {
   if (access === ACCESS.open) return true;
-  return access === ACCESS.invitation && door !== DOOR.signUp;
+  return access === ACCESS.invitation && BY_INVITATION.has(door);
 }
 
 /** The answer of a shut door: an RFC 9457 problem. */
