@@ -136,4 +136,27 @@ const verdict = requireAdmin({
 - **`@krizaka/auth/settings`** (needs `@krizaka/settings`): the registry fragment `authSettings`: `auth.sessionDays` (14, 1 to 90) and `auth.passwordResetMinutes` (30, 5 to 1440).
 - **Forgotten password:** `dbAccounts` already is the reset port: `requestPasswordReset(email, now)` (the same answer whether or not the address has an account, the link mailed in the person's language) and `resetPassword(token, next, now)` (the token is stored hashed, used once, expires after `auth.passwordResetMinutes`, and every session ends). Put the product's limiter in front of both routes (`@krizaka/rate-limit`).
 
+## Closed, by invitation or open
+
+One value of the environment says who may come in, and it fails closed:
+
+```ts
+import { accessRefusal, DOOR, doorOpen, parseAccess } from "@krizaka/auth";
+
+const access = parseAccess(process.env.APP_ACCESS); // the product reads the environment, never the package
+
+if (!doorOpen(access, DOOR.signIn)) {
+  const { status, headers, body } = accessRefusal();
+  return Response.json(body, { status, headers });
+}
+```
+
+| Value                                     | What is open                                                      |
+| :---------------------------------------- | :---------------------------------------------------------------- |
+| `closed`, absent, empty or any other word | no door: the public pages alone, so the product needs no database |
+| `invitation`                              | every door but the public sign-up                                 |
+| `open`                                    | every door                                                        |
+
+`DOOR` is the closed set of the ways in: sign-in, sign-up, invited sign-up, password reset, e-mail verification, session, API key, token link, webhook, OAuth callback, guest and download. The refusal is a 403 `application/problem+json` with `code: "ACCESS_CLOSED"` and no `Retry-After`. Read the value at run time, never at build: one build serves the three.
+
 `sessionStoreContract` (from `@krizaka/auth/testkit`) is the contract every `SessionStore` adapter runs, memory and database alike.
