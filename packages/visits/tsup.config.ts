@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: { index: "src/index.ts", schema: "src/schema.ts" },
+  entry: { arrival: "src/arrival.ts", index: "src/index.ts", schema: "src/schema.ts" },
   format: ["esm"],
   dts: true,
   sourcemap: true,

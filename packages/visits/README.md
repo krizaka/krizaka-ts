@@ -26,3 +26,19 @@ const reads = await weeklyVisits(query, "www", "2026-11-01"); // [{ week, page, 
 - `isBot`: known crawlers and tools, and an empty agent.
 - `DEFAULT_DAILY_ROW_CAP`: the most distinct (page, referrer, source, campaign) rows a site keeps per day; past it a new key is dropped, a known key still counts.
 - `recordVisit` fails closed: a store error goes to `onError`, never to the page.
+
+## A site with no server
+
+A static site cannot count in a request hook. Its page signals an arrival to the family's counter (krizaka-infra, `stacks/prod/visits`), which keeps separate totals per day: by network, by country, by type of device, and of different people:
+
+```ts
+import { signalArrival } from "@krizaka/visits/arrival";
+
+signalArrival("www.example.com"); // in the browser, once the page is shown; never throws, sends nothing from another host
+```
+
+- **The privacy text first.** The site publishes the text that names these totals and the date kept in the browser before, or with, the signal.
+- The browser keeps the date of its last visit and sends only « first of the day », « first of the month » or neither. A browser is counted, not a person.
+- `?visits=off` at the end of an address of the site stops the count in that browser, on that site; `?visits=on` starts it again.
+- A check of the counter uses `?utm_source=control`: it is counted apart from the visits.
+- A site with a Content-Security-Policy adds the origin of `ARRIVALS_URL` to `connect-src`.
