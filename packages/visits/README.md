@@ -34,7 +34,7 @@ A static site cannot count in a request hook. Its page signals an arrival to the
 ```ts
 import { signalArrival } from "@krizaka/visits/arrival";
 
-signalArrival("www.example.com"); // in the browser, once the page is shown; never throws, sends nothing from another host
+signalArrival("www.example.com", new Date()); // in the browser, once the page is shown; never throws, sends nothing from another host
 ```
 
 - **The privacy text first.** The site publishes the text that names these totals and the date kept in the browser before, or with, the signal.

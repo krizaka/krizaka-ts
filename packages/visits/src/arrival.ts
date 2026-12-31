@@ -96,10 +96,10 @@ function keepVisit(storage: Kept | null, today: string): void {
 let signalled = false;
 
 /**
- * Sends the arrival on `siteHost` in the background, once per loaded page however often a component mounts. A browser that
+ * Sends the arrival on `siteHost` at `now` in the background, once per loaded page however often a component mounts. A browser that
  * cannot, or a refusal, changes nothing on the page.
  */
-export function signalArrival(siteHost: string): void {
+export function signalArrival(siteHost: string, now: Date): void {
   if (signalled) return;
   signalled = true;
   try {
@@ -108,7 +108,7 @@ export function signalArrival(siteHost: string): void {
     const storage = openStorage();
     if (countingRefused(search, storage)) return;
     const [opening] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    const today = localDay(new Date(), COUNTER_ZONE);
+    const today = localDay(now, COUNTER_ZONE);
     const first = storage === null ? "" : firstVisitOf(storage.getItem(LAST_VISIT_KEY), today);
     const arrival = arrivalOf(
       { host, search, referrer: document.referrer, navigation: opening?.type },

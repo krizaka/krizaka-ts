@@ -103,8 +103,8 @@ describe("signalArrival", () => {
   it("signals once per loaded page, even when the component mounts again", async () => {
     open(SITE);
     const signalArrival = await load();
-    signalArrival(SITE);
-    signalArrival(SITE);
+    signalArrival(SITE, new Date());
+    signalArrival(SITE, new Date());
     expect(sendBeacon.mock.calls).toEqual([[ARRIVALS_URL, '{"referrer":"","source":"","first":"month"}']]);
   });
 
@@ -114,7 +114,7 @@ describe("signalArrival", () => {
       vi.setSystemTime(new Date(at));
       vi.resetModules();
       open(SITE, "", storage);
-      (await load())(SITE);
+      (await load())(SITE, new Date());
       return JSON.parse(sendBeacon.mock.lastCall?.[1] as string).first as string;
     };
     expect(await visit("2026-12-30T15:00:00Z")).toBe("month");
@@ -127,10 +127,10 @@ describe("signalArrival", () => {
 
   it("sends nothing from a browser that asked not to be counted, nor from the development address", async () => {
     open(SITE, "?visits=off");
-    (await load())(SITE);
+    (await load())(SITE, new Date());
     vi.resetModules();
     open("dev.verikora.com");
-    (await load())(SITE);
+    (await load())(SITE, new Date());
     expect(sendBeacon).not.toHaveBeenCalled();
   });
 
@@ -138,7 +138,7 @@ describe("signalArrival", () => {
     const storage = memory();
     sendBeacon.mockReturnValue(false);
     open(SITE, "", storage);
-    (await load())(SITE);
+    (await load())(SITE, new Date());
     expect(storage.kept.size).toBe(0);
   });
 
@@ -147,11 +147,11 @@ describe("signalArrival", () => {
       throw new Error("denied");
     };
     open(SITE, "", { getItem: denied });
-    (await load())(SITE);
+    (await load())(SITE, new Date());
     vi.resetModules();
     open(SITE, "", { ...memory(), setItem: denied });
     const signalArrival = await load();
-    expect(() => signalArrival(SITE)).not.toThrow();
+    expect(() => signalArrival(SITE, new Date())).not.toThrow();
     expect(sendBeacon.mock.calls.map(([, body]) => JSON.parse(body as string).first)).toEqual(["", "month"]);
   });
 
@@ -159,6 +159,6 @@ describe("signalArrival", () => {
     open(SITE);
     vi.stubGlobal("navigator", {});
     const signalArrival = await load();
-    expect(() => signalArrival(SITE)).not.toThrow();
+    expect(() => signalArrival(SITE, new Date())).not.toThrow();
   });
 });
