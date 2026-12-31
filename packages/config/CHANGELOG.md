@@ -1,5 +1,16 @@
 # @krizaka/config
 
+## 2.1.0
+
+### Minor Changes
+
+- 445db90: `krizaka-export-guard --origin <url>` with the public routes (`--route <path>`, repeated, or `--routes <file.json>`) applies the export rules to a running site; a route that does not answer 200 is a finding. The folder input is unchanged. The guard finds the code names and the status in the installed `@krizaka/org` again (its entry is for `import` only).
+
+### Patch Changes
+
+- ede945b: The access of a running product, defined once: `ACCESS` (`closed`, `invitation`, `open`), `DOOR` (the twelve ways in), `parseAccess` (absent, empty or unknown is `closed`), `doorOpen` and `accessRefusal` (403 `application/problem+json`, `ACCESS_CLOSED`). The lint rule of `@krizaka/config` that refuses a local copy of a package's names knows them.
+- 424d90a: `@krizaka/visits/arrival`: `signalArrival(host, now)` lets a site with no server signal an arrival to the family's visit counter, once per loaded page, and says whether it is the browser's first of the day or of the month. The date of the last visit stays in the browser; `?visits=off` stops the count there. No cookie, no identifier. The lint rule of `@krizaka/config` that refuses a local copy of a package's names knows its names.
+
 ## 2.0.0
 
 ### Major Changes

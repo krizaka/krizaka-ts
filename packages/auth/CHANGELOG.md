@@ -1,5 +1,17 @@
 # @krizaka/auth
 
+## 2.1.0
+
+### Minor Changes
+
+- ede945b: The access of a running product, defined once: `ACCESS` (`closed`, `invitation`, `open`), `DOOR` (the twelve ways in), `parseAccess` (absent, empty or unknown is `closed`), `doorOpen` and `accessRefusal` (403 `application/problem+json`, `ACCESS_CLOSED`). The lint rule of `@krizaka/config` that refuses a local copy of a package's names knows them.
+
+### Patch Changes
+
+- @krizaka/db@2.1.0
+  - @krizaka/settings@2.1.0
+  - @krizaka/time@2.1.0
+
 ## 2.0.0
 
 ### Major Changes

@@ -1,5 +1,11 @@
 # @krizaka/page-audit
 
+## 2.1.0
+
+### Patch Changes
+
+- 6f0f6ba: The `hardColors` check no longer counts an inline declaration that writes `light-dark()`: it holds both themes. A one-theme colour beside it is still counted.
+
 ## 2.0.0
 
 ### Major Changes
