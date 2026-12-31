@@ -1,4 +1,15 @@
 export {
+  ACCESS,
+  type Access,
+  ACCESS_CLOSED,
+  type AccessRefusal,
+  accessRefusal,
+  DOOR,
+  type Door,
+  doorOpen,
+  parseAccess,
+} from "./access";
+export {
   type AccountDeps,
   dbAccounts,
   EMAIL_CHANGE_TTL_HOURS,
