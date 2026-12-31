@@ -46,7 +46,7 @@ function refuseRun(message) {
 
 /** Whether a route is the very path that will be asked: « //host », a tab or « .. » would read another page than the one named. @param {string} route */
 function isPlainPath(route) {
-  const base = "http://origin.invalid";
+  const base = "https://origin.invalid";
   return URL.canParse(route, base) && new URL(route, base).pathname === route && new URL(route, base).origin === base;
 }
 
