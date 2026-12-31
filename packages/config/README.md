@@ -340,6 +340,20 @@ Steps run in order and stop at the first failure with one line, ``krizaka-hooks:
 
 Tests: `test/hooks-*.test.ts` (a real git repository per test: a refused and a passing commit, push and extension).
 
+## The export guard on a running site (`--origin`)
+
+`krizaka-export-guard` holds a product's public face: no sign-in link, no dev host, no retired code name, no e-mail outside `/privacy`, no amount outside the allowed list, no « Bientôt » on an offer, one licence, the status of `@krizaka/org`. It reads a static export (`krizaka-export-guard out --product <id>`) or a site that runs, with the same rules:
+
+```bash
+npx krizaka-export-guard --origin https://www.example.com --routes public-routes.json --product <id>
+npx krizaka-export-guard --origin http://localhost:3000 --route /fr --route /fr/pricing --product <id>
+```
+
+- The origin is this machine (`http://localhost:<port>`) or a site of the `@krizaka/org` catalogue, which must then be installed; any other host is refused.
+- `--routes` is a JSON list of paths (`["/fr", "/en"]`) in a file of the working directory; `--route` adds one; each is asked once. A path is plain: no query, no `..`.
+- A route that answers anything but 200, a redirect included, or a 200 without an HTML page, or that does not answer within 30 seconds is a finding (`unreachable`): list the route the redirect leads to.
+- No route is a refused run (exit 2), never a green one.
+
 ## Demo data in the export guard (`data-demo`)
 
 `krizaka-export-guard` refuses any amount that is not in the policy's allowed list. A page that shows sample data (a demo invoice with its taxes) marks it: put the `data-demo` attribute on the element that holds the sample, and render a visible « Exemple » / « Example » label inside it (as the text of an element, not an attribute or a class). The guard then skips the amounts inside that subtree only (krizaka-internal#4678).
