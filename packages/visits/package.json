@@ -30,6 +30,10 @@
       "types": "./dist/schema.d.ts",
       "import": "./dist/schema.js"
     },
+    "./arrival": {
+      "types": "./dist/arrival.d.ts",
+      "import": "./dist/arrival.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

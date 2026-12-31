@@ -1,5 +1,5 @@
 {
   "extends": "@krizaka/config/tsconfig/base.json",
-  "compilerOptions": { "noEmit": true, "noUncheckedIndexedAccess": true, "types": ["node"] },
+  "compilerOptions": { "noEmit": true, "lib": ["ES2022", "DOM"], "noUncheckedIndexedAccess": true, "types": ["node"] },
   "include": ["src", "test", "*.ts", "*.mjs"]
 }
