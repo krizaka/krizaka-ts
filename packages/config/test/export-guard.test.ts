@@ -230,7 +230,7 @@ describe("krizaka-export-guard CLI", () => {
 });
 
 describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => {
-  type Answer = { status?: number; body?: string; location?: string };
+  type Answer = { status?: number; body?: string; location?: string; type?: string };
   type Run = { status: number | null; stdout: string; stderr: string; asked: string[] };
 
   /** A real site on a free port, and the guard run against it (not spawnSync: it would block the server). */
@@ -245,7 +245,7 @@ describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => 
       asked.push(path);
       const answer = site[path] ?? { status: 404 };
       response.writeHead(answer.status ?? 200, {
-        "content-type": "text/html; charset=utf-8",
+        "content-type": answer.type ?? "text/html; charset=utf-8",
         ...(answer.location ? { location: answer.location } : {}),
       });
       response.end(answer.body ?? "");
@@ -319,6 +319,14 @@ describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => 
     assert.match(silent.stderr, /^\/fr:0 unreachable /m);
   });
 
+  it("a 200 without a page fails", async () => {
+    const site = { "/empty": { body: " \n" }, "/data": { body: "{}", type: "application/json" } };
+    const r = await runAgainst(site, ["--route", "/empty", "--route", "/data"]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^\/empty:0 unreachable .*with none/m);
+    assert.match(r.stderr, /^\/data:0 unreachable .*with none/m);
+  });
+
   it("refuses a run that would check nothing, or another host than the origin", async () => {
     const refused = async (args: string[], files?: Record<string, string>) =>
       (await runAgainst({ "/fr": {} }, args, files)).status;
@@ -326,6 +334,9 @@ describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => 
     assert.equal(await refused(["out", "--route", "/fr"]), 2);
     assert.equal(await refused(["--route", "fr"]), 2);
     assert.equal(await refused(["--route", "//example.com/fr"]), 2);
+    for (const route of ["/\t/127.0.0.1:9/x", "/fr/privacy/../contact", "/fr?a=1", "/fr#a", "/\\example.com"]) {
+      assert.equal(await refused(["--route", route]), 2, JSON.stringify(route));
+    }
     assert.equal(await refused(["--routes", "routes.json"], { "routes.json": '{"fr":1}' }), 2);
     assert.equal(await refused(["--routes", "absent.json"]), 2);
     assert.equal(await refused(["--origin", "https://www.verikora.com/fr", "--route", "/fr"]), 2);
@@ -371,6 +382,14 @@ describe("krizaka-export-guard on a live origin (krizaka-internal#8034)", () => 
       cwd,
     });
     assert.equal(r.status, 1);
+    const policy = ["--product", "p", "--status", "development", "--code-name", "x"];
+    for (const ignored of [
+      ["--route", "/fr"],
+      ["--origin", ""],
+    ]) {
+      const mixed = spawnSync("node", [BIN, "out", ...ignored, ...policy], { cwd });
+      assert.equal(mixed.status, 2, `a folder with ${ignored[0]} is refused, not read as a folder`);
+    }
     assert.match(r.stderr, /^fr[/\\]index\.html:1 amount /m);
   });
 });

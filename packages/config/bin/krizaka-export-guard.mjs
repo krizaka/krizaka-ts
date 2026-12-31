@@ -44,6 +44,12 @@ function refuseRun(message) {
   process.exit(2);
 }
 
+/** Whether a route is the very path that will be asked: « //host », a tab or « .. » would read another page than the one named. @param {string} route */
+function isPlainPath(route) {
+  const base = "http://origin.invalid";
+  return URL.canParse(route, base) && new URL(route, base).pathname === route && new URL(route, base).origin === base;
+}
+
 /** The public routes to ask, each once: `--route` and the JSON list of `--routes`. @param {string[]} named @param {string | undefined} file */
 function routesOf(named, file) {
   /** @type {unknown} */
@@ -58,10 +64,9 @@ function routesOf(named, file) {
   if (!Array.isArray(listed)) refuseRun('--routes must hold a list of paths, ["/fr", "/en"].');
   const routes = [...new Set([...named, ...listed])];
   if (routes.length === 0) refuseRun("--origin needs its public routes (--route or --routes): it would check nothing.");
-  // One leading slash: « //host » would leave the origin.
-  const wrong = routes.find((route) => typeof route !== "string" || !/^\/(?![/\\])/.test(route));
+  const wrong = routes.find((route) => typeof route !== "string" || !isPlainPath(route));
   if (wrong !== undefined)
-    refuseRun(`a route is a path of the origin that starts with one « / »: ${JSON.stringify(wrong)}`);
+    refuseRun(`a route is a plain path of the origin, « /fr/pricing », without a query: ${JSON.stringify(wrong)}`);
   return routes;
 }
 
@@ -72,8 +77,7 @@ function routesOf(named, file) {
  */
 async function originOf(value) {
   const url = URL.canParse(value) ? new URL(value) : undefined;
-  if (!url || url.href !== `${url.origin}/`)
-    refuseRun("--origin is a scheme and a host alone, https://www.example.com.");
+  if (url?.href !== `${url?.origin}/`) refuseRun("--origin is a scheme and a host alone, https://www.example.com.");
   if (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)) {
     return `http://127.0.0.1:${Number(url.port || 80)}`;
   }
@@ -102,9 +106,11 @@ async function readRoute(origin, route) {
       signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
     });
     const content = await response.text();
-    return response.status === 200
+    if (response.status !== 200) return unreachable(`a public route answers 200, this one answered ${response.status}`);
+    const isPage = /^text\/html\b/i.test(response.headers.get("content-type") ?? "") && content.trim() !== "";
+    return isPage
       ? { page: { path: route, content } }
-      : unreachable(`a public route answers 200, this one answered ${response.status}`);
+      : unreachable("a public route answers a page, this one answered 200 with none");
   } catch (error) {
     return unreachable(
       `a public route answers 200, this one did not answer (${error instanceof Error ? error.message : error})`,
@@ -134,7 +140,9 @@ const { values, positionals } = parseArgs({
   },
 });
 const [dir] = positionals;
-if (Boolean(dir) === Boolean(values.origin) || !values.product) {
+const live = values.origin !== undefined;
+const asksRoutes = (values.route ?? []).length > 0 || values.routes !== undefined;
+if (Boolean(dir) === live || (asksRoutes && !live) || !values.product) {
   console.error(
     "usage: krizaka-export-guard (<dir> | --origin <url> (--route <path>... | --routes <file.json>)) --product <id> [--status s] [--licence id] [--allow-amount a]... [--code-name n]...",
   );
@@ -169,7 +177,7 @@ function readFolder(wanted) {
 
 /** @returns {Promise<{ files: { path: string, content: string }[], unanswered: import("../export-guard/export-guard.js").Finding[] }>} */
 async function readPublicFace() {
-  if (!values.origin) return { files: readFolder(dir ?? ""), unanswered: [] };
+  if (values.origin === undefined) return { files: readFolder(dir ?? ""), unanswered: [] };
   const origin = await originOf(values.origin);
   const answers = await Promise.all(
     routesOf(values.route ?? [], values.routes).map((route) => readRoute(origin, route)),
