@@ -1,5 +1,12 @@
 # @krizaka/storage
 
+## 2.1.0
+
+### Patch Changes
+
+- @krizaka/db@2.1.0
+  - @krizaka/settings@2.1.0
+
 ## 2.0.0
 
 ### Major Changes
