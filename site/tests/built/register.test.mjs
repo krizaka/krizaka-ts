@@ -21,7 +21,11 @@ test("every page wears the product register", () =>
       const frames = file.startsWith("404") || file.startsWith("_not-found") ? LOCALES.length : 1;
       assert.equal(html.split('data-floating="true"').length - 1, frames, `${file}: the library's floating bar`);
       assert.equal(html.split("<footer").length - 1, frames, `${file}: one footer`);
-      assert.match(html, /Technologies Krizaka Inc\. · Montréal/, `${file}: the library's legal line, without the company's number`);
+      assert.match(
+        html,
+        /Technologies Krizaka Inc\. · Montréal/,
+        `${file}: the library's legal line, without the company's number`,
+      );
       assert.doesNotMatch(html, /data-bird="|data-paper="|kz-paper|Fig\.\s*\d/, `${file}: no bird, no ruled paper`);
     }
     for (const path of ["/", "/fr/start/", lostIn("en")]) {
