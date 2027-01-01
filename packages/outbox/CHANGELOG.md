@@ -1,5 +1,13 @@
 # @krizaka/outbox
 
+## 2.2.0
+
+### Patch Changes
+
+- @krizaka/db@2.2.0
+  - @krizaka/settings@2.2.0
+  - @krizaka/time@2.2.0
+
 ## 2.1.0
 
 ### Patch Changes
