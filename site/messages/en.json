@@ -40,10 +40,7 @@
     "lastUpdated": "Last updated on"
   },
   "footer": {
-    "aria": "Footer",
-    "family": "Krizaka family",
     "own": "This site",
-    "blog": "Blog",
     "source": "Source",
     "license": "{license} licence",
     "npm": "npm"

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { family } from "@krizaka/org";
+import { existsSync, readFileSync } from "node:fs";
+import { org } from "@krizaka/org";
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
@@ -13,13 +13,11 @@ test("the bar links this site and its source only: the family is in the footer",
   assert.match(read("app/components/SiteFoot.tsx"), /current="ts"/);
 });
 
-test("the strip reads the family table of @krizaka/org: no typed member, no typed address", () => {
-  const strip = read("app/components/FamilyStrip.tsx");
-  assert.match(strip, /import \{ family \} from "@krizaka\/org"/);
-  assert.doesNotMatch(strip, /https?:\/\//);
-  const marked = new Set(["krizaka", "sovkora", "verikora", "folioviv", "kridoc", "agents"]);
-  const shown = family.filter((member) => marked.has(member.id) || ["blog", "library"].includes(member.kind));
-  assert.equal(shown.length, 11);
-  for (const { id, urls } of shown) assert.match(urls.site ?? "", /^https:\/\//, id);
-  assert.equal(family.find((member) => member.id === "ts").urls.site, "https://ts.krizaka.com");
+test("the footer is the one every site shares: this site draws no family of its own", () => {
+  const foot = read("app/components/SiteFoot.tsx");
+  assert.match(foot, /siteFooterConfig\(org, \{/);
+  assert.doesNotMatch(foot, /https?:\/\/|className|social|legal:/);
+  assert.doesNotMatch(read("app/globals.css"), /kz-site-foot/);
+  assert.equal(existsSync(new URL("../app/components/FamilyStrip.tsx", import.meta.url)), false);
+  assert.equal(org.family.find((member) => member.id === "ts").url, "https://ts.krizaka.com");
 });
