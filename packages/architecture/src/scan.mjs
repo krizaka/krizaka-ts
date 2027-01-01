@@ -1,9 +1,12 @@
-// The facts of a repository's files: its containers (workspace packages or Maven modules) with the unit each one is, its source
-// files with what each imports and reads.
+// The facts of a repository's files: its containers (workspace packages, Maven modules, crates, Python projects, Terraform
+// stacks) with the unit each one is, its source files with what each imports and reads.
 import { posix } from "node:path";
 
-import { classify, jsonOf, mavenModules, textOf, workspaceDirs } from "./files.mjs";
-import { envNamesOf, localTarget, packageOf, specifiersOf } from "./imports.mjs";
+import { parse as parseToml } from "smol-toml";
+
+import { classify, crateManifests, jsonOf, mavenModules, stackDirs, textOf, workspaceDirs } from "./files.mjs";
+import { envNamesOf } from "./imports.mjs";
+import { componentOf, ecosystemOf, importsOf, javaPackages } from "./languages.mjs";
 import { readPom, unitsOf } from "./units.mjs";
 
 const FRAMEWORKS = [
@@ -47,68 +50,133 @@ const mavenContainer = (files, dir) => {
   };
 };
 
-/** The containers of a repository: workspace packages, else Maven modules, else the root package itself. */
-export function containersOf(files, repo) {
-  const packages = workspaceDirs(files);
-  if (packages.length) return packages.map((d) => npmContainer(files, d, repo));
-  const modules = mavenModules(files);
-  if (modules.length) return modules.map((d) => mavenContainer(files, d));
-  return jsonOf(files, "package.json") ? [npmContainer(files, ".", repo)] : [];
+const tomlOf = (files, path) => {
+  try {
+    return parseToml(textOf(files, path));
+  } catch {
+    return undefined;
+  }
+};
+
+const cargoContainer = (files, manifest) => {
+  const toml = tomlOf(files, manifest);
+  if (!toml?.package?.name) return [];
+  const dir = posix.dirname(manifest);
+  const deps = Object.keys(toml.dependencies ?? {});
+  const tauri = deps.includes("tauri") && files.has(posix.join(dir, "src/main.rs"));
+  return [
+    {
+      dir,
+      name: toml.package.name,
+      crate: toml.package.name.replaceAll("-", "_"),
+      description: typeof toml.package.description === "string" ? toml.package.description : "",
+      kind: files.has(posix.join(dir, "src/main.rs")) ? "app" : "library",
+      technology: tauri ? "Tauri" : "Rust",
+      ecosystem: "cargo",
+      deps,
+      manifest,
+    },
+  ];
+};
+
+const pythonContainer = (files, { path, name, manifest }) => ({
+  dir: path,
+  name: name ?? posix.basename(path),
+  description: tomlOf(files, manifest)?.project?.description ?? "",
+  kind: "app",
+  technology: "Python",
+  ecosystem: "python",
+  deps: [],
+  manifest,
+});
+
+const stackContainer = (files, dir) => ({
+  dir,
+  name: dir.split("stacks/").at(-1),
+  description: "",
+  kind: "module",
+  technology: "Terraform",
+  ecosystem: "terraform",
+  deps: [],
+  manifest: [...files.keys()].filter((p) => posix.dirname(p) === dir && p.endsWith(".tf")).sort()[0],
+});
+
+/** Two containers of one name (a desktop app and its crate): the later one says its ecosystem, and its siblings follow. */
+function namedApart(containers) {
+  const taken = new Set();
+  const renamed = new Map();
+  const out = containers.map((c) => {
+    const name = taken.has(c.name) ? `${c.name} (${c.ecosystem})` : c.name;
+    if (name !== c.name) renamed.set(`${c.ecosystem}:${c.name}`, name);
+    taken.add(name);
+    return { ...c, name };
+  });
+  return out.map((c) => ({ ...c, deps: c.deps.map((d) => renamed.get(`${c.ecosystem}:${d}`) ?? d) }));
 }
 
-const insideOf = (dir, path) => (dir === "." ? path : path.slice(dir.length + 1));
-
-/** The container a repo path belongs to: the deepest directory that contains it. */
-export const containerOfPath = (containers, path) =>
-  [...containers]
-    .sort((a, b) => b.dir.length - a.dir.length)
-    .find((c) => c.dir === "." || path.startsWith(`${c.dir}/`));
-
-/** The component of a path inside its container: the first folder under `src/` (or the container root), `root` for loose files. */
-export function componentOf(container, path) {
-  const segments = insideOf(container.dir, path)
-    .replace(/^src\//, "")
-    .split("/");
-  return segments.length < 2 ? "root" : segments[0];
+/** The containers of a repository, of every ecosystem it holds; the root package alone when there is no other. */
+export function containersOf(files, repo, units = unitsOf(files)) {
+  const found = [
+    ...workspaceDirs(files).map((d) => npmContainer(files, d, repo)),
+    ...mavenModules(files).map((d) => mavenContainer(files, d)),
+    ...crateManifests(files).flatMap((m) => cargoContainer(files, m)),
+    ...stackDirs(files).map((d) => stackContainer(files, d)),
+    ...units.filter((u) => u.ecosystem === "python").map((u) => pythonContainer(files, u)),
+  ];
+  const npm = found.some((c) => c.ecosystem === "npm" || c.ecosystem === "maven");
+  const alone = !npm && jsonOf(files, "package.json") ? [npmContainer(files, ".", repo)] : [];
+  return namedApart([...alone, ...found]);
 }
 
-const factsOf = (files, containers, path) => {
-  const container = containerOfPath(containers, path);
+/** The container a repo path belongs to: the deepest directory that contains it, among those of the ecosystem when one is said. */
+export const containerOfPath = (containers, path, ecosystem) =>
+  containers
+    .filter((c) => (!ecosystem || c.ecosystem === ecosystem) && (c.dir === "." || path.startsWith(`${c.dir}/`)))
+    .sort((a, b) => b.dir.length - a.dir.length)[0];
+
+const factsOf = (files, context, path) => {
+  const container = containerOfPath(context.containers, path, ecosystemOf(path));
   if (!container) return undefined;
   const source = textOf(files, path);
-  const imports = specifiersOf(source).flatMap((spec) => {
-    const name = packageOf(spec);
-    if (name) return [{ kind: "package", name }];
-    const target = localTarget(spec, path, container.dir);
-    return target ? [{ kind: "local", target }] : [];
-  });
   return {
     path,
-    container: container.dir,
+    container,
     component: componentOf(container, path),
-    imports,
+    imports: importsOf(source, { ...context, container, path }),
     envs: envNamesOf(source, { declaration: false }),
   };
 };
 
+/** Every folder that holds a file, itself or deeper. */
+function foldersOf(paths) {
+  const folders = new Set();
+  for (const path of paths)
+    for (let dir = posix.dirname(path); dir !== "." && !folders.has(dir); dir = posix.dirname(dir)) folders.add(dir);
+  return folders;
+}
+
 const declarationsOf = (files, containers, paths) =>
   paths.flatMap((path) => {
     const container = containerOfPath(containers, path);
-    return container
-      ? [{ path, container: container.dir, names: envNamesOf(textOf(files, path), { declaration: true }) }]
-      : [];
+    return container ? [{ path, container, names: envNamesOf(textOf(files, path), { declaration: true }) }] : [];
   });
 
 /** Everything the C4 levels are built from: `name` is the repository's name when its root package.json has none. */
 export function scan(files, name) {
   const repo = jsonOf(files, "package.json")?.name ?? name;
-  const containers = containersOf(files, repo);
+  const units = unitsOf(files);
+  const containers = containersOf(files, repo, units);
   const found = classify(files);
+  const context = {
+    containers,
+    folders: foldersOf(found.code),
+    packages: javaPackages(containers, found.code, (path) => containerOfPath(containers, path, "maven")),
+  };
   return {
     repo,
     containers,
-    units: unitsOf(files),
-    files: found.code.map((p) => factsOf(files, containers, p)).filter(Boolean),
+    units,
+    files: found.code.map((p) => factsOf(files, context, p)).filter(Boolean),
     declarations: declarationsOf(files, containers, found.env),
     testCount: found.tests.length,
   };

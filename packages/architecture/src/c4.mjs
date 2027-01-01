@@ -3,8 +3,9 @@ import { basename, resolve } from "node:path";
 
 import { filesOfCheckout } from "./files.mjs";
 import { contextOf } from "./imports.mjs";
+import { componentOf, shortNames } from "./languages.mjs";
 import { asc } from "./order.mjs";
-import { componentOf, containerOfPath, scan } from "./scan.mjs";
+import { containerOfPath, scan } from "./scan.mjs";
 
 export const SCHEMA = "krizaka.c4/1";
 const FILE_CAP = 200;
@@ -55,20 +56,20 @@ class Edges {
   }
 }
 
-const containerId = (c) => `container:${c.name}`;
-const componentId = (c, name) => `component:${c.name}/${name}`;
+export const containerId = (c) => `container:${c.name}`;
+export const componentId = (c, name) => `component:${c.name}/${name}`;
 const externalId = (ctx) => `external:${ctx.toLowerCase()}`;
 
-/** Env names by external context, with the declaring files, per container dir: `Map<dir, Map<context, { names, files }>>`. */
-function putUse(use, dir, name, path) {
+/** Env names by external context, with the declaring files, per container: `Map<container, Map<context, { names, files }>>`. */
+function putUse(use, container, name, path) {
   const ctx = contextOf(name);
   if (!EXTERNALS[ctx]) return;
-  const byCtx = use.get(dir) ?? new Map();
+  const byCtx = use.get(container) ?? new Map();
   const entry = byCtx.get(ctx) ?? { names: new Set(), files: new Set() };
   entry.names.add(name);
   entry.files.add(path);
   byCtx.set(ctx, entry);
-  use.set(dir, byCtx);
+  use.set(container, byCtx);
 }
 
 function envUse(facts) {
@@ -100,8 +101,8 @@ const workspaceByName = (containers) => new Map(containers.map((c) => [c.name, c
 const isLibrary = (name, byName) => name.startsWith("@krizaka/") && !byName.has(name);
 
 /** The workspace containers a file imports by package name, with the container the file belongs to. */
-function importedContainers(facts, byName, file) {
-  const from = facts.containers.find((c) => c.dir === file.container);
+function importedContainers(byName, file) {
+  const from = file.container;
   return file.imports
     .filter((i) => i.kind === "package" && byName.has(i.name) && i.name !== from.name)
     .map((i) => ({ from, target: byName.get(i.name) }));
@@ -119,11 +120,10 @@ function containerEdges(facts, use) {
     }
   }
   for (const f of facts.files)
-    importedContainers(facts, byName, f).forEach((to) =>
+    importedContainers(byName, f).forEach((to) =>
       edges.add(containerId(to.from), containerId(to.target), "uses", [f.path]),
     );
-  for (const [dir, byCtx] of use) {
-    const from = facts.containers.find((c) => c.dir === dir);
+  for (const [from, byCtx] of use) {
     for (const [ctx, { files }] of byCtx) edges.add(containerId(from), externalId(ctx), "reads", [...files]);
   }
   return edges;
@@ -152,7 +152,7 @@ const unitFields = (facts, c) => {
 
 const containerNodes = (facts) =>
   facts.containers.map((c) => {
-    const own = facts.files.filter((f) => f.container === c.dir).map((f) => f.path);
+    const own = facts.files.filter((f) => f.container === c).map((f) => f.path);
     const base = node(containerId(c), "container", c.kind, c.name, {
       description: c.description,
       technology: c.technology,
@@ -187,14 +187,20 @@ const contextLevel = (facts, use, containers) => {
 const componentNodes = (facts) => {
   const groups = new Map();
   for (const f of facts.files) {
-    const c = facts.containers.find((x) => x.dir === f.container);
+    const c = f.container;
     const id = componentId(c, f.component);
-    const g = groups.get(id) ?? { c, name: f.component, files: [] };
+    const g = groups.get(id) ?? { c, component: f.component, files: [] };
     g.files.push(f.path);
     groups.set(id, g);
   }
+  const inside = (c) => [...groups.values()].filter((g) => g.c === c).map((g) => g.component);
+  const names = new Map(facts.containers.map((c) => [c, shortNames(c, inside(c))]));
   return [...groups].map(([id, g]) =>
-    node(id, "component", "component", g.name, { description: g.c.name, technology: g.c.technology, files: g.files }),
+    node(id, "component", "component", names.get(g.c).get(g.component), {
+      description: g.c.name,
+      technology: g.c.technology,
+      files: g.files,
+    }),
   );
 };
 
@@ -203,8 +209,8 @@ function importEdge(facts, byName, c, from, imp) {
   if (imp.kind === "package") {
     return byName.has(imp.name) && imp.name !== c.name ? [from, containerId(byName.get(imp.name)), "uses"] : undefined;
   }
-  const target = containerOfPath(facts.containers, imp.target);
-  if (target?.dir !== c.dir) return undefined;
+  const target = containerOfPath(facts.containers, imp.target, c.ecosystem);
+  if (target !== c) return undefined;
   const to = componentId(c, componentOf(c, imp.target));
   return to === from ? undefined : [from, to, "imports"];
 }
@@ -213,7 +219,7 @@ function componentEdges(facts, use) {
   const edges = new Edges();
   const byName = workspaceByName(facts.containers);
   for (const f of facts.files) {
-    const c = facts.containers.find((x) => x.dir === f.container);
+    const c = f.container;
     const from = componentId(c, f.component);
     for (const imp of f.imports) {
       const edge = importEdge(facts, byName, c, from, imp);

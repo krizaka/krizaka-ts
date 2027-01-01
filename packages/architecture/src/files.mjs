@@ -6,6 +6,7 @@ import { join, posix } from "node:path";
 
 import { parse as parseYaml } from "yaml";
 
+import { ecosystemOf, inJavaSources } from "./languages.mjs";
 import { asc } from "./order.mjs";
 import { readPom } from "./units.mjs";
 
@@ -24,8 +25,9 @@ const SKIP_DIRS = new Set([
   ".cache",
   ".venv",
 ]);
-const CODE = /\.(?:[cm]?[jt]sx?)$/;
-const TEST = /(?:\.(?:test|spec|stories)\.[cm]?[jt]sx?$|(?:^|\/)(?:__tests__|test|tests|e2e|fixtures)\/)/;
+const TEST_FILE = /(?:\.(?:test|spec|stories)\.[cm]?[jt]sx?|(?:^|\/)(?:test_\w+|conftest)\.py)$/;
+const TEST_FOLDER = /(?:^|\/)(?:__tests__|test|tests|e2e|fixtures)\//;
+const JAVA_MAIN = "src/main/java/";
 const ENV_FILES = /^(?:env\.(?:[cm]?[jt]s)|\.env\.(?:example|sample|template))$/;
 const MANIFESTS = new Set([
   "package.json",
@@ -50,14 +52,20 @@ const readCapped = (path, cap) => {
   }
 };
 
-const wanted = (name) => MANIFESTS.has(name) || ENV_FILES.test(name) || CODE.test(name);
+const wanted = (name) => MANIFESTS.has(name) || ENV_FILES.test(name) || Boolean(ecosystemOf(name));
+
+/** A build folder, left out; a Java package may have the same name (`port/out`) and stays. */
+const isBuildFolder = (name, parent) => SKIP_DIRS.has(name) && !inJavaSources(parent);
 
 /** The files of a checkout the generator reads (code, env declarations, manifests, lockfiles), build folders left out. */
 export function filesOfCheckout(root, rel = "", out = new Map()) {
-  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+  const entries = readdirSync(join(root, rel), { withFileTypes: true });
+  // an installed Python environment, whatever its name
+  if (entries.some((entry) => entry.name === "pyvenv.cfg")) return out;
+  for (const entry of entries) {
     const path = rel ? `${rel}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) filesOfCheckout(root, path, out);
+      if (!isBuildFolder(entry.name, rel)) filesOfCheckout(root, path, out);
     } else if (wanted(entry.name)) {
       out.set(path, readCapped(join(root, path), MANIFESTS.has(entry.name) ? MAX_MANIFEST_BYTES : MAX_BYTES));
     }
@@ -65,7 +73,12 @@ export function filesOfCheckout(root, rel = "", out = new Map()) {
   return out;
 }
 
-const skippedPath = (path) => path.split("/").some((part) => SKIP_DIRS.has(part));
+const skippedPath = (path) => {
+  const parts = path.split("/");
+  return parts.some((part, i) => isBuildFolder(part, parts.slice(0, i).join("/")));
+};
+/** A package of the main Java sources is never a test folder, whatever its name. */
+const isTest = (path) => TEST_FILE.test(path) || TEST_FOLDER.test(path.split(JAVA_MAIN)[0]);
 const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
 
 /** The code files, the tests and the env declaration files of a map, sorted; build folders left out. */
@@ -73,7 +86,7 @@ export function classify(files) {
   const out = { code: [], tests: [], env: [] };
   for (const path of [...files.keys()].filter((p) => !skippedPath(p)).sort(asc)) {
     if (ENV_FILES.test(baseName(path))) out.env.push(path);
-    else if (CODE.test(path)) (TEST.test(path) ? out.tests : out.code).push(path);
+    else if (ecosystemOf(path)) (isTest(path) ? out.tests : out.code).push(path);
   }
   return out;
 }
@@ -132,10 +145,34 @@ export function workspaceDirs(files) {
     .sort(asc);
 }
 
-/** The Maven modules listed by the root pom (one level), as repo-relative directories that hold a pom.xml. */
+/**
+ * The Maven modules the root pom reaches, as repo-relative directories that hold a pom.xml. A module that only lists others is
+ * left out for them.
+ */
 export function mavenModules(files) {
-  const pom = readPom(textOf(files, "pom.xml"));
-  return [...new Set((pom?.modules ?? []).map((m) => posix.normalize(m)))]
-    .filter((d) => files.has(posix.join(d, "pom.xml")))
+  const found = new Set();
+  const visit = (dir, seen) => {
+    const pom = readPom(textOf(files, posix.join(dir, "pom.xml")));
+    const modules = (pom?.modules ?? [])
+      .map((m) => posix.join(dir, m))
+      .filter((d) => files.has(posix.join(d, "pom.xml")) && !seen.has(d));
+    if (!modules.length && dir !== ".") found.add(dir);
+    modules.forEach((d) => visit(d, new Set([...seen, d])));
+  };
+  visit(".", new Set(["."]));
+  return [...found].sort(asc);
+}
+
+/** The crates, as the directories of every Cargo.toml with a `[package]`. */
+export const crateManifests = (files) =>
+  [...files.keys()]
+    .filter((p) => (p === "Cargo.toml" || p.endsWith("/Cargo.toml")) && !skippedPath(p) && !isTest(p))
     .sort(asc);
+
+/** The Terraform stacks: the folders under `stacks/` that hold `.tf` files, not the folders inside one. */
+export function stackDirs(files) {
+  const dirs = [...new Set([...files.keys()].filter((p) => /(?:^|\/)stacks\/.+\.tf$/.test(p)).map(posix.dirname))].sort(
+    asc,
+  );
+  return dirs.filter((d) => !dirs.some((other) => d.startsWith(`${other}/`)));
 }

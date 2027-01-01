@@ -29,6 +29,10 @@
       "types": "./src/index.d.ts",
       "import": "./src/index.mjs"
     },
+    "./code": {
+      "types": "./src/code.d.ts",
+      "import": "./src/code.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -39,7 +43,7 @@
   "sideEffects": false,
   "scripts": {
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "node --check src/index.mjs",
+    "typecheck": "node --check src/index.mjs && node --check src/code.mjs",
     "test": "mkdir -p coverage && node --test --experimental-test-coverage \"--test-coverage-include=src/**/*.mjs\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info",
     "check": "pnpm run lint && pnpm run test",
     "prepublishOnly": "pnpm run check"
