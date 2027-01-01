@@ -25,7 +25,10 @@ test("the frame renders the footer once, after the page", () => {
 test("the footer names the family, the company and its legal pages, in both languages, and no company number", () => {
   for (const locale of ["fr", "en"]) {
     const { family, legal, social } = siteFooterConfig(org, { labels: familyLabels[locale] });
-    assert.ok(family.members.some((member) => member.id === "ts"), locale);
+    assert.ok(
+      family.members.some((member) => member.id === "ts"),
+      locale,
+    );
     assert.ok(
       family.members.every((member) => member.id !== "lab"),
       locale,
