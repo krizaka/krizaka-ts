@@ -171,8 +171,8 @@ export const crateManifests = (files) =>
 
 /** The Terraform stacks: the folders under `stacks/` that hold `.tf` files, not the folders inside one. */
 export function stackDirs(files) {
-  const dirs = [...new Set([...files.keys()].filter((p) => /(?:^|\/)stacks\/.+\.tf$/.test(p)).map(posix.dirname))].sort(
-    asc,
-  );
+  const dirs = [
+    ...new Set([...files.keys()].filter((p) => /(?:^|\/)stacks\/.+\.tf$/.test(p)).map((p) => posix.dirname(p))),
+  ].sort(asc);
   return dirs.filter((d) => !dirs.some((other) => d.startsWith(`${other}/`)));
 }

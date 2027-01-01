@@ -4,13 +4,13 @@
 import { basename, resolve } from "node:path";
 
 import { componentId, containerId } from "./c4.mjs";
-import { ageOf, CodeIndexError, readIndex } from "./code-index.mjs";
+import { ageOf, readIndex } from "./code-index.mjs";
 import { classify, filesOfCheckout, jsonOf, textOf } from "./files.mjs";
 import { componentOf, ecosystemOf, shortNames } from "./languages.mjs";
 import { asc } from "./order.mjs";
 import { containerOfPath, containersOf } from "./scan.mjs";
 
-export { CodeIndexError };
+export { CodeIndexError } from "./code-index.mjs";
 export const CODE_SCHEMA = "krizaka.code/1";
 
 /** The index's kinds that are a unit of their own, with the word we show. */
