@@ -174,6 +174,150 @@ describe("other layouts", () => {
     );
   });
 
+  it("a Maven module has its packages as components", () => {
+    const pom = (id, deps = []) =>
+      `<project><artifactId>${id}</artifactId><dependencies>${deps.map((d) => `<dependency><groupId>g</groupId><artifactId>${d}</artifactId></dependency>`).join("")}</dependencies></project>`;
+    const java = (pkg, name, imports = []) =>
+      `package ${pkg};\n${imports.map((i) => `import ${i};`).join("\n")}\npublic class ${name} {}\n`;
+    const c4 = buildC4(
+      fixture({
+        "pom.xml":
+          "<project><modules><module>core</module><module>services</module><module>bom</module></modules></project>",
+        "bom/pom.xml": "<project><artifactId>bom</artifactId><packaging>pom</packaging></project>",
+        "core/pom.xml": pom("core"),
+        "core/src/main/java/org/demo/core/Money.java": java("org.demo.core", "Money"),
+        "services/pom.xml":
+          "<project><artifactId>services</artifactId><packaging>pom</packaging><modules><module>web</module></modules></project>",
+        "services/web/pom.xml": pom("web", ["core"]),
+        "services/web/src/main/java/org/demo/web/App.java": java("org.demo.web", "App", [
+          "org.demo.web.port.out.Store",
+          "java.util.List",
+        ]),
+        "services/web/src/main/java/org/demo/web/port/out/Store.java": java("org.demo.web.port.out", "Store", [
+          "static org.demo.core.Money.Currency.CAD",
+        ]),
+        "services/web/src/test/java/org/demo/web/AppTest.java": java("org.demo.web", "AppTest"),
+      }),
+    );
+    const own = (level, kind) => c4.levels[level].nodes.filter((n) => n.level === kind);
+    // An aggregator is its modules; a BOM, which has none, stays.
+    assert.deepEqual(
+      own("containers", "container").map((n) => n.name),
+      ["bom", "core", "web"],
+    );
+    assert.deepEqual(
+      own("components", "component").map((n) => [n.id, n.name, n.fileCount]),
+      [
+        ["component:core/org.demo.core", "core", 1],
+        ["component:web/org.demo.web", "web", 1],
+        ["component:web/org.demo.web.port.out", "port.out", 1],
+      ],
+    );
+    assert.deepEqual(
+      c4.levels.components.edges.map((e) => [e.from, e.label, e.to]),
+      [
+        ["component:web/org.demo.web.port.out", "uses", "container:core"],
+        ["component:web/org.demo.web", "imports", "component:web/org.demo.web.port.out"],
+      ],
+    );
+  });
+
+  it("crates and stacks are containers", () => {
+    const crates = buildC4(
+      fixture({
+        "Cargo.toml":
+          '[package]\nname = "demo-core"\nversion = "0.1.0"\ndescription = "The rules"\n[workspace]\nmembers = ["app"]',
+        "src/lib.rs": "pub mod grants;\nuse crate::grants::Grant;",
+        "src/grants.rs": "pub struct Grant;",
+        "app/Cargo.toml": '[package]\nname = "demo-app"\n[dependencies]\ndemo-core = { path = ".." }',
+        "app/src/main.rs": "use demo_core::grants::Grant;\nfn main() {}",
+      }),
+    );
+    assert.deepEqual(
+      crates.levels.containers.nodes.map((n) => [n.name, n.kind, n.technology, n.description]),
+      [
+        ["demo-app", "app", "Rust", ""],
+        ["demo-core", "library", "Rust", "The rules"],
+      ],
+    );
+    assert.deepEqual(
+      crates.levels.containers.edges.map((e) => [e.from, e.to]),
+      [["container:demo-app", "container:demo-core"]],
+    );
+    assert.deepEqual(
+      crates.levels.components.edges.map((e) => [e.from, e.label, e.to]),
+      [
+        ["component:demo-app/root", "uses", "container:demo-core"],
+        ["component:demo-core/root", "imports", "component:demo-core/grants"],
+      ],
+    );
+    const stacks = buildC4(
+      fixture({
+        "stacks/dns/main.tf": "",
+        "stacks/dns/records/a.tf": "",
+        "stacks/prod/apps/main.tf": "",
+        "stacks/prod/apps/outputs.tf": "",
+        "modules/app/main.tf": "",
+      }),
+    );
+    assert.deepEqual(
+      stacks.levels.containers.nodes.map((n) => [n.name, n.kind, n.technology]),
+      [
+        ["dns", "module", "Terraform"],
+        ["prod/apps", "module", "Terraform"],
+      ],
+    );
+  });
+
+  it("a Python project has its sub-packages as components", () => {
+    const c4 = buildC4(
+      fixture({
+        "pyproject.toml": '[project]\nname = "demo-tools"\ndescription = "The tools"',
+        "src/demo/tower/run.py": "import os\nfrom demo.core import clock\nfrom ..board.cards import Card\n",
+        "src/demo/core/clock.py": "",
+        "src/demo/board/cards.py": "",
+        "src/demo/board/test_cards.py": "",
+        "src/demo/cli.py": "import demo.tower.run\n",
+        "worker/requirements.txt": "requests",
+        "worker/main.py": "",
+      }),
+    );
+    assert.deepEqual(
+      c4.levels.containers.nodes.map((n) => [n.name, n.technology, n.description]),
+      [
+        ["demo-tools", "Python", "The tools"],
+        ["worker", "Python", ""],
+      ],
+    );
+    assert.deepEqual(
+      c4.levels.components.edges.map((e) => [e.from, e.to]),
+      [
+        ["component:demo-tools/root", "component:demo-tools/tower"],
+        ["component:demo-tools/tower", "component:demo-tools/board"],
+        ["component:demo-tools/tower", "component:demo-tools/core"],
+      ],
+    );
+  });
+
+  it("a repository of two ecosystems has the containers of both, each with its own files", () => {
+    const c4 = buildC4(
+      fixture({
+        "package.json": { name: "demo", workspaces: ["apps/*"] },
+        "apps/desktop/package.json": { name: "desktop" },
+        "apps/desktop/src/view/main.ts": "export const x = 1;",
+        "apps/desktop/src-tauri/Cargo.toml": '[package]\nname = "desktop"\n[dependencies]\ntauri = "2"',
+        "apps/desktop/src-tauri/src/main.rs": "fn main() {}",
+      }),
+    );
+    assert.deepEqual(
+      c4.levels.containers.nodes.map((n) => [n.name, n.kind, n.technology, n.fileCount]),
+      [
+        ["desktop", "app", "TypeScript", 2],
+        ["desktop (cargo)", "app", "Tauri", 2],
+      ],
+    );
+  });
+
   it("an empty folder gives an empty view, not a crash", () => {
     const c4 = buildC4(fixture({ "README.md": "x" }));
     assert.deepEqual(c4.levels.containers.nodes, []);

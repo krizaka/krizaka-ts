@@ -23,6 +23,31 @@ const units = unitsOf(files); // every unit with its version and the org depende
 Also exported: `isOrgPackage` (per ecosystem), `baseVersion` (`^0.19.0` → `0.19.0`) and `globMatches` (a workspace glob against
 a directory).
 
+## Down to the code (`@krizaka/architecture/code`)
+
+The levels under a container, from the code: its components, the classes, records, functions and types inside each, and who uses
+whom. Read from the repository's [codegraph](https://github.com/colbymchenry/codegraph) index (`.codegraph/codegraph.db`), computed
+when asked: nothing is written by hand, nothing is written in the repository.
+
+```js
+import { buildCode, codeOfComponent } from "@krizaka/architecture/code";
+const code = buildCode("/path/to/checkout"); // { schema: "krizaka.code/1", repo, index, components, componentLinks, units, links }
+const part = codeOfComponent(code, "component:web/org.demo.web"); // { component, units, links }
+```
+
+```bash
+npx krizaka-architecture code ../my-repo --out code.json
+npx krizaka-architecture code ../my-repo --component component:web/org.demo.web
+```
+
+- A **unit** has its `file`, `lines`, `comment`, `members`, and the ids it `uses` and is `usedBy`. Its component and container have
+  the ids `buildC4` gives them.
+- `index` says if the index is behind the files, by content: `state` (`current` or `stale`), `commit`, and the files `changed`, `added`
+  and `removed`. A unit of a changed file is `stale`: show it as such, never as current.
+- A link is kept only inside a container or towards one it depends on, and only when the file names its target. A call on a value whose
+  type is never written is missed, and a link between two services (HTTP, messages) is not in the code's own links.
+- No index: `buildCode` throws a `CodeIndexError`. It needs `node:sqlite` (Node ≥ 22.13); the main entry does not load it.
+
 ## Laying views out (`layoutViews`, build time)
 
 One layout step for every consumer (a blog, a docs site; the drawing is `@krizaka/ui`'s, which imports only the types
@@ -89,11 +114,11 @@ A manifest that does not parse is left out, never thrown. Container nodes of the
 
 ## What is read
 
-| Level        | Nodes                                                                                                                                                                                                                                                                | Edges                                                                                                      |
-| :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| `context`    | the system (the repo) and what it reaches: external services, Krizaka libraries                                                                                                                                                                                      | system `reads` an external service, `uses` the libraries                                                   |
-| `containers` | npm/yarn `workspaces` and `pnpm-workspace.yaml` packages (`app` or `library`; a Next.js, Expo, Vite, Express, Fastify or Hono dependency, or `apps/`, makes an app), Maven `<module>`s, or the root package alone; each with its unit's version and org dependencies | container `uses` another (a declared dependency or an import) and `reads` an external service              |
-| `components` | the first folder under `src/` (or the container root) of each container; `root` for loose files                                                                                                                                                                      | component `imports` component (relative and `@/` imports), `uses` a container, `reads` an external service |
+| Level        | Nodes                                                                                                                                                                                                                                                                                                                                                                                                     | Edges                                                                                                      |
+| :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `context`    | the system (the repo) and what it reaches: external services, Krizaka libraries                                                                                                                                                                                                                                                                                                                           | system `reads` an external service, `uses` the libraries                                                   |
+| `containers` | every ecosystem the repository holds: npm/yarn `workspaces` and `pnpm-workspace.yaml` packages (`app` or `library`; a Next.js, Expo, Vite, Express, Fastify or Hono dependency, or `apps/`, makes an app), Maven `<module>`s (an aggregator is its modules), crates, Python projects, the Terraform folders under `stacks/`, or the root package alone; each with its unit's version and org dependencies | container `uses` another (a declared dependency or an import) and `reads` an external service              |
+| `components` | TypeScript: the first folder under `src/` (or the container root) of each container; Java: the package; Rust: the top module; Python: the sub-package; Terraform: the file; `root` for loose files                                                                                                                                                                                                        | component `imports` component (relative and `@/` imports), `uses` a container, `reads` an external service |
 
 External services come from the **env declarations** (`lib/env.ts`, `env.ts`, `.env.example`) and `process.env.X` reads, by the org contexts
 (`DATABASE_`, `AUTH_`, `MEDIA_`, `MAIL_`, `PUSH_`, `PAYMENTS_`, `REALTIME_`, `ABUSE_`, `OBSERVABILITY_`, `AI_`): a vendor is a value, so it never

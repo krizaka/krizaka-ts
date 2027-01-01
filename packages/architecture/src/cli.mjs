@@ -3,6 +3,7 @@
 // krizaka-architecture layout <model.c4 | repo-path> [--out views.json] [--base f.c4]... [--system id] [--view id]...
 //                                                    [--translations <locale>=file.json]...
 // krizaka-architecture check <views.json> --model f.c4... [--base f.c4]... [--translations <locale>=file.json]...
+// krizaka-architecture code <repo-path> [--component id] [--out code.json]
 // Without --out the JSON goes to stdout. With --level the file holds that level only: { level, nodes, edges }.
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,8 +11,11 @@ import { resolve } from "node:path";
 import { buildC4, toText } from "./index.mjs";
 import { runCheck, runLayout } from "./layout-cli.mjs";
 
+/** `code` reads a database (`node:sqlite`): loaded only when asked. */
+const runCode = async (args) => (await import("./code-cli.mjs")).runCode(args);
+
 const args = process.argv.slice(2);
-const SUBCOMMANDS = { layout: runLayout, check: runCheck };
+const SUBCOMMANDS = { layout: runLayout, check: runCheck, code: runCode };
 if (Object.hasOwn(SUBCOMMANDS, args[0])) {
   // exitCode, not exit(): a large JSON on a pipe must be flushed first
   process.exitCode = await SUBCOMMANDS[args[0]](args.slice(1));
