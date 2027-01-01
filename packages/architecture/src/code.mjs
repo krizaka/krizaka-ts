@@ -41,9 +41,9 @@ function wordsOf(doc) {
   return (tags < 0 ? text : text.slice(0, tags))
     .join(" ")
     .replace(/\*\/\s*$/, "")
-    .replace(/\{@\w+\s+([^}]*)\}/g, "$1")
     .replace(/<\/?[a-z][a-z0-9]*>/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/\{@\w+ ([^{}]*)\}/g, "$1")
     .trim();
 }
 

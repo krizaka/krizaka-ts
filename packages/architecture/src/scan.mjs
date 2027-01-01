@@ -7,6 +7,7 @@ import { parse as parseToml } from "smol-toml";
 import { classify, crateManifests, jsonOf, mavenModules, stackDirs, textOf, workspaceDirs } from "./files.mjs";
 import { envNamesOf } from "./imports.mjs";
 import { componentOf, ecosystemOf, importsOf, javaPackages } from "./languages.mjs";
+import { asc } from "./order.mjs";
 import { readPom, unitsOf } from "./units.mjs";
 
 const FRAMEWORKS = [
@@ -98,7 +99,7 @@ const stackContainer = (files, dir) => ({
   technology: "Terraform",
   ecosystem: "terraform",
   deps: [],
-  manifest: [...files.keys()].filter((p) => posix.dirname(p) === dir && p.endsWith(".tf")).sort()[0],
+  manifest: [...files.keys()].filter((p) => posix.dirname(p) === dir && p.endsWith(".tf")).sort(asc)[0],
 });
 
 /** Two containers of one name (a desktop app and its crate): the later one says its ecosystem, and its siblings follow. */

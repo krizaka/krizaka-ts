@@ -5,9 +5,10 @@ import { posix } from "node:path";
 import { localTarget, packageOf, specifiersOf } from "./imports.mjs";
 
 const JAVA_ROOT = /(?:^|\/)src\/main\/java\//;
-const JAVA_IMPORT = /^\s*import\s+(?:static\s+)?([\w.]+)/gm;
-const RUST_USE = /^\s*(?:pub(?:\([\w:\s]+\))?\s+)?use\s+(\w+)(?:::(\w+))?/gm;
-const PYTHON_IMPORT = /^\s*(?:from\s+([.\w]+)\s+import\b|import\s+([\w.]+))/gm;
+// One statement of one trimmed line: a formatter writes these with single spaces.
+const JAVA_IMPORT = /^import (?:static )?([\w.]+)/;
+const RUST_USE = /^(?:pub )?use (\w+)(?:::(\w+))?/;
+const PYTHON_IMPORT = /^(?:from|import) ([.\w]+)/;
 const RUST_ROOTS = new Set(["lib", "main", "mod"]);
 
 const BY_EXTENSION = [
@@ -69,7 +70,12 @@ export function shortNames(container, components) {
   );
 }
 
-const matches = (re, source) => [...source.matchAll(re)].map((m) => m[1] ?? m[2]);
+/** What a pattern finds at the start of each line of a source. */
+const statements = (re, source) =>
+  source.split("\n").flatMap((line) => {
+    const found = re.exec(line.trim());
+    return found ? [found.slice(1)] : [];
+  });
 
 /** The containers of each Java package, from the folders of the source files: `Map<package, container[]>`. */
 export function javaPackages(containers, paths, containerOf) {
@@ -92,7 +98,7 @@ function packageOfName(name, packages) {
 }
 
 const javaImports = (source, { container, packages }) =>
-  matches(JAVA_IMPORT, source).flatMap((name) => {
+  statements(JAVA_IMPORT, source).flatMap(([name]) => {
     const found = packageOfName(name, packages);
     if (!found) return [];
     const owners = packages.get(found);
@@ -101,7 +107,7 @@ const javaImports = (source, { container, packages }) =>
   });
 
 const rustImports = (source, { container, containers }) =>
-  [...source.matchAll(RUST_USE)].flatMap(([, root, module]) => {
+  statements(RUST_USE, source).flatMap(([root, module]) => {
     if (root === "crate") return module ? [{ kind: "local", target: posix.join(container.dir, "src", module) }] : [];
     const crate = containers.find((c) => c.ecosystem === "cargo" && c.crate === root);
     return crate ? [{ kind: "package", name: crate.name }] : [];
@@ -119,7 +125,7 @@ function pythonTarget(name, { path, container, folders }) {
 }
 
 const pythonImports = (source, context) =>
-  matches(PYTHON_IMPORT, source).flatMap((name) => {
+  statements(PYTHON_IMPORT, source).flatMap(([name]) => {
     const target = pythonTarget(name, context);
     return target ? [{ kind: "local", target }] : [];
   });

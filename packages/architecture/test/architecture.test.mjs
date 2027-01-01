@@ -269,6 +269,36 @@ describe("other layouts", () => {
     );
   });
 
+  it("a Python project has its sub-packages as components", () => {
+    const c4 = buildC4(
+      fixture({
+        "pyproject.toml": '[project]\nname = "demo-tools"\ndescription = "The tools"',
+        "src/demo/tower/run.py": "import os\nfrom demo.core import clock\nfrom ..board.cards import Card\n",
+        "src/demo/core/clock.py": "",
+        "src/demo/board/cards.py": "",
+        "src/demo/board/test_cards.py": "",
+        "src/demo/cli.py": "import demo.tower.run\n",
+        "worker/requirements.txt": "requests",
+        "worker/main.py": "",
+      }),
+    );
+    assert.deepEqual(
+      c4.levels.containers.nodes.map((n) => [n.name, n.technology, n.description]),
+      [
+        ["demo-tools", "Python", "The tools"],
+        ["worker", "Python", ""],
+      ],
+    );
+    assert.deepEqual(
+      c4.levels.components.edges.map((e) => [e.from, e.to]),
+      [
+        ["component:demo-tools/root", "component:demo-tools/tower"],
+        ["component:demo-tools/tower", "component:demo-tools/board"],
+        ["component:demo-tools/tower", "component:demo-tools/core"],
+      ],
+    );
+  });
+
   it("a repository of two ecosystems has the containers of both, each with its own files", () => {
     const c4 = buildC4(
       fixture({
