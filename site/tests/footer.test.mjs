@@ -23,12 +23,12 @@ test("the legal line and the social accounts are the ones of @krizaka/org", () =
   const footer = read("app/components/SiteFoot.tsx");
   for (const source of [
     "org.company.legalName",
-    "org.company.neq",
     "org.company.city",
     "org.footer.legal",
     "org.links.social",
   ])
     assert.ok(footer.includes(source), source);
+  assert.ok(!footer.includes("neq"), "the company's number stays on krizaka.com");
 });
 
 test("no second footer and no typed social account", () => {
