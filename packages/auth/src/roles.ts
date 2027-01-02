@@ -10,6 +10,10 @@ export { can, defineRoles, type RoleModel, ROLES_CODE, type RolesCode, RolesErro
 /** The SQL executor the roles take: `@krizaka/db`'s `Query`. */
 export type RolesQuery = Query;
 
+/** Puts a person in a scope with a role, or changes the role they have there. */
+const PUT_MEMBER =
+  "INSERT INTO memberships (scope_id, account_id, role, invited_by, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (scope_id, account_id) DO UPDATE SET role = excluded.role";
+
 export interface RolesDeps<Role extends string, Permission extends string> {
   query: RolesQuery;
   /**
@@ -93,10 +97,7 @@ export function createRoles<Role extends string, Permission extends string>(deps
     /** Puts a person in a scope with a role (changing it if they are there): for a first owner, a seed, an accepted invitation. */
     async grant(scopeId: string, accountId: string, role: string, invitedBy: string | null, now: Date): Promise<void> {
       mustKnow(role);
-      await query(
-        "INSERT INTO memberships (scope_id, account_id, role, invited_by, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (scope_id, account_id) DO UPDATE SET role = excluded.role",
-        [scopeId, accountId, role, invitedBy, now],
-      );
+      await query(PUT_MEMBER, [scopeId, accountId, role, invitedBy, now]);
     },
 
     async members(scopeId: string): Promise<Member<Role>[]> {
@@ -209,33 +210,39 @@ export function createRoles<Role extends string, Permission extends string>(deps
       );
       if (!row) throw new RolesError(ROLES_CODE.inviteInvalid);
       if (!model.manages[mine].includes(row.role)) throw new RolesError(ROLES_CODE.notAllowed);
-      await query("UPDATE invitations SET used_at = $2 WHERE id = $1", [invitationId, now]);
+      // The invitation row only, and only while unused: an acceptance that took it first stands, and this one is refused.
+      const taken = await query("UPDATE invitations SET used_at = $2 WHERE id = $1 AND used_at IS NULL RETURNING id", [
+        invitationId,
+        now,
+      ]);
+      if (taken.length === 0) throw new RolesError(ROLES_CODE.inviteInvalid);
     },
 
-    /** The signed-in account takes the invitation: it must have been sent to this account's address; the link works once and expires. */
+    /**
+     * The signed-in account takes the invitation: it must have been sent to this account's address; the link works once and expires.
+     * One transaction, done whole or not at all: the invitation row is taken first, then the owner rows are locked (as `setRole` and
+     * `remove` do) before the role is read, so an invitation never demotes a person made owner meanwhile.
+     */
     async acceptInvitation(
       token: string,
       account: { id: string; email: string },
       now: Date,
     ): Promise<{ scopeId: string; role: Role }> {
-      const [row] = await query<{ id: string; scope_id: string; email: string; role: Role; invited_by: string | null }>(
-        "SELECT id, scope_id, email, role, invited_by FROM invitations WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2",
-        [deps.tokenHash(token), now],
-      );
-      if (!row) throw new RolesError(ROLES_CODE.inviteInvalid);
-      if (row.email !== account.email.trim().toLowerCase()) throw new RolesError(ROLES_CODE.inviteWrongAccount);
-      await query("UPDATE invitations SET used_at = $2 WHERE id = $1", [row.id, now]);
-      const current = await roleOf(account.id, row.scope_id);
-      // already in: keep the higher role (an invitation never demotes)
-      if (!current || model.manages[current].length < model.manages[row.role].length)
-        await query(
-          "INSERT INTO memberships (scope_id, account_id, role, invited_by, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (scope_id, account_id) DO UPDATE SET role = excluded.role",
-          [row.scope_id, account.id, row.role, row.invited_by, now],
+      return deps.transaction(async (q) => {
+        const [row] = await q<{ scope_id: string; email: string; role: Role; invited_by: string | null }>(
+          "UPDATE invitations SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING scope_id, email, role, invited_by",
+          [deps.tokenHash(token), now],
         );
-      return {
-        scopeId: row.scope_id,
-        role: (!current || model.manages[current].length < model.manages[row.role].length ? row.role : current) as Role,
-      };
+        if (!row) throw new RolesError(ROLES_CODE.inviteInvalid);
+        if (row.email !== account.email.trim().toLowerCase()) throw new RolesError(ROLES_CODE.inviteWrongAccount);
+        await lockOwners(q, row.scope_id);
+        const current = await roleOf(account.id, row.scope_id, q);
+        // already in: keep the higher role (an invitation never demotes)
+        if (current && model.manages[current].length >= model.manages[row.role].length)
+          return { scopeId: row.scope_id, role: current };
+        await q(PUT_MEMBER, [row.scope_id, account.id, row.role, row.invited_by, now]);
+        return { scopeId: row.scope_id, role: row.role };
+      });
     },
   };
 }

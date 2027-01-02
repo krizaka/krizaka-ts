@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { can, createRoles, defineRoles, rolesMigration, type RolesDeps, type RolesQuery } from "../src";
+import { can, createRoles, defineRoles, type RolesDeps, rolesMigration, type RolesQuery } from "../src";
 import { serialQuery, transactionIn } from "./database";
 
 /** The model of a shop: three roles, the permissions each holds, who may hand which role to whom — data, never `if (role === …)`. */
