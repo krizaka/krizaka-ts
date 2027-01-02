@@ -13,29 +13,33 @@ A list a person joins **by confirming an address**: a product's waiting list, a 
 ```ts
 import { createOptIn, dbOptInStore } from "@krizaka/opt-in";
 
-const waitlist = createOptIn({
+const optIn = createOptIn({
   store: dbOptInStore(() => pool.connect()), // the tables of `optInSchema`, in the product's database
   clock: { now: () => new Date() },
   secret, // at least 32 characters
   previousSecrets: [], // the ones used before: removal links already mailed still open with them
-  lists: ["folioviv"],
+  lists: ["waitlist"],
   sources: ["home", "linkedin"],
   maxMembers: 50_000,
   confirmHours: 48,
 });
 
 // 1. the form is posted, after its CAPTCHA and its rate limit
-const asked = await waitlist.request({ list: "folioviv", email, locale, source });
+const asked = await optIn.request({ list: "waitlist", email, locale, source });
 if (asked.ok) await mailTheLink(asked.email, asked.confirmToken, asked.confirmHours);
 
 // 2. the link is opened
-const joined = await waitlist.confirm("folioviv", token); // ok, or: invalid | expired | full
+const joined = await optIn.confirm("waitlist", token); // ok, or: invalid | expired | full
 
-// 3. the removal link of any later mail (waitlist.leaveToken(member)) is opened
-await waitlist.leave("folioviv", token);
+// 3. the removal link of any later mail (optIn.leaveToken(member)) is opened
+await optIn.leave("waitlist", token);
 ```
 
 The tables come from `optInSchema` (`@krizaka/opt-in/schema`), composed into the product's migrations with `@krizaka/db`. Another store implements `OptInStore` and runs `optInStoreContract` (`@krizaka/opt-in/testkit`).
+
+## Changing the secret
+
+`previousSecrets` serves an ordinary change. A **stolen** secret is never kept there: whoever holds it makes valid links and reads the addresses in those already mailed. Take it out; the links made with it stop working, the removal links too, so the next mail carries a new one.
 
 ## The pages a link opens
 

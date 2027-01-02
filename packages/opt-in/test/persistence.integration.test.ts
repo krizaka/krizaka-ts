@@ -41,6 +41,26 @@ describe.runIf(enabled)("opt-in: PostgreSQL", () => {
     }
   });
 
+  it("leaves the person off the list when a removal and an older confirmation run together, round after round", async () => {
+    const store = dbOptInStore(() => pool.connect(), { schema });
+    const mark = "a".repeat(64);
+    for (const round of Array.from({ length: 20 }, (_, i) => `race${i}`)) {
+      const ana = {
+        list: round,
+        email: "ana@example.com",
+        locale: "fr",
+        source: "home",
+        consentedAt: new Date(1),
+      } as const;
+      const terms = { max: 9, askedAt: new Date(0), marks: [mark] };
+      const removal = { list: round, email: ana.email, mark, leftAt: new Date(1), forgetAt: new Date(2) };
+      const both = [() => store.join(ana, terms), () => store.leave(removal), () => store.join(ana, terms)];
+      await Promise.all(both.map((run) => run()));
+    }
+    const { rows } = await pool.query(`SELECT list FROM ${schema}.members WHERE list LIKE 'race%'`);
+    expect(rows).toEqual([]);
+  });
+
   it("keeps one row per person and list, with its first date and source, when they confirm again", async () => {
     const store = dbOptInStore(() => pool.connect(), { schema });
     const first = {
