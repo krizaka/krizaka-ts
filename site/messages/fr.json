@@ -112,6 +112,9 @@
     "rate-limit": {
       "hook": "Des limites par action : des fenêtres fixes par adresse et par sujet, réglées par l’admin, comptées exactement en concurrence."
     },
+    "opt-in": {
+      "hook": "Une liste qu’une personne rejoint en confirmant son adresse : une liste d’attente, une infolettre. Rien n’est gardé avant le clic, et chaque produit garde ses inscrits dans sa propre base."
+    },
     "visits": {
       "hook": "Un compte de visites sans témoin : une ligne par page, jour et domaine référent, robots refusés, plafond quotidien, jamais une personne."
     },

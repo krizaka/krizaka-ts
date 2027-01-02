@@ -32,6 +32,7 @@ export const PACKAGES = Object.freeze(
       "notifications",
       "sovkora-client",
       "org",
+      "opt-in",
       "organize",
       "outbox",
       "page-audit",

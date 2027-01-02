@@ -112,6 +112,9 @@
     "rate-limit": {
       "hook": "Limits per action: fixed windows per address and subject, set by the admin, counted exactly under concurrency."
     },
+    "opt-in": {
+      "hook": "A list a person joins by confirming an address: a waiting list, a newsletter. Nothing is stored before the click, and each product keeps its people in its own database."
+    },
     "visits": {
       "hook": "A cookieless visit count: one row per page, day and referrer domain, bots refused, a daily cap, never a person."
     },
