@@ -41,7 +41,7 @@ describe.runIf(enabled)("opt-in: PostgreSQL", () => {
     }
   });
 
-  it("keeps the first date and source of a person who confirms again", async () => {
+  it("keeps one row per person and list, with its first date and source, when they confirm again", async () => {
     const store = dbOptInStore(() => pool.connect(), { schema });
     const first = {
       list: "again",
@@ -53,9 +53,13 @@ describe.runIf(enabled)("opt-in: PostgreSQL", () => {
     const terms = { max: 9, askedAt: new Date(0), marks: [] };
     await store.join(first, terms);
     await store.join({ ...first, locale: "en", source: "linkedin", consentedAt: new Date(1) }, terms);
+    await store.join({ ...first, list: "apart", source: "linkedin" }, terms);
     const { rows } = await pool.query(
-      `SELECT locale, source, consented_at FROM ${schema}.members WHERE list = 'again'`,
+      `SELECT list, locale, source, consented_at FROM ${schema}.members WHERE list IN ('again', 'apart') ORDER BY list`,
     );
-    expect(rows).toEqual([{ locale: "en", source: "home", consented_at: new Date(0) }]);
+    expect(rows).toEqual([
+      { list: "again", locale: "en", source: "home", consented_at: new Date(0) },
+      { list: "apart", locale: "fr", source: "linkedin", consented_at: new Date(0) },
+    ]);
   });
 });
