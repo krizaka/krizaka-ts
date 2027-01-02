@@ -1,6 +1,6 @@
 {
   "name": "@krizaka/opt-in",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A list a person joins by confirming an address: a product's waiting list, a newsletter. Signed confirmation and removal links bound to one list, nothing stored before the click, one table per product database, a ceiling exact under concurrency, totals with no address. No mail sending, no environment variable, no wall clock.",
   "keywords": [
     "krizaka",

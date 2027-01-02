@@ -1,5 +1,11 @@
 # @krizaka/resilience
 
+## 2.3.0
+
+### Patch Changes
+
+- @krizaka/time@2.3.0
+
 ## 2.2.0
 
 ### Patch Changes

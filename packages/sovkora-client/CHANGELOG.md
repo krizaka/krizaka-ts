@@ -1,5 +1,11 @@
 # @krizaka/orazaka-client
 
+## 2.3.0
+
+### Patch Changes
+
+- @krizaka/resilience@2.3.0
+
 ## 2.2.0
 
 ### Patch Changes
