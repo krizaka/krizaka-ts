@@ -159,6 +159,48 @@ const enabled = process.env.ORGANIZE_DB_IT === "1" && !!process.env.DATABASE_URL
 const NOW = new Date("2026-10-22T12:00:00Z");
 const hash = (t: string) => crypto.createHash("sha256").update(`i:${t}`).digest("hex");
 
+/** A point where a request stops until the test lets it go on. */
+function stop() {
+  const ends: { reach?: () => void; release?: () => void } = {};
+  const reached = new Promise<void>((resolve) => {
+    ends.reach = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    ends.release = resolve;
+  });
+  return { reached, released, reach: () => ends.reach?.(), release: () => ends.release?.() };
+}
+/**
+ * The statements of one connection and its transaction, run there too. With `holdAfter`, a statement that matches stops right after
+ * it ran (the first one only), until `hold.release()`.
+ */
+function onConnection(connection: pg.Client, holdAfter?: RegExp) {
+  const run: RolesQuery = async (sql, params) => (await connection.query(sql, params)).rows as never;
+  const hold = stop();
+  let holding = holdAfter;
+  const statement: RolesQuery = async (sql, params) => {
+    const rows = await run(sql, params);
+    if (holding?.test(sql)) {
+      holding = undefined;
+      hold.reach();
+      await hold.released;
+    }
+    return rows as never;
+  };
+  const rollback = () => run("ROLLBACK").catch(() => undefined); // the work's error is the one thrown
+  const transaction = async <T>(work: (q: RolesQuery) => Promise<T>): Promise<T> => {
+    await run("BEGIN");
+    const result = await work(statement).catch(async (error: unknown) => {
+      await rollback();
+      throw error;
+    });
+    await run("COMMIT");
+    return result;
+  };
+  return { run, statement, transaction, hold };
+}
+const later = (ms: number) => new Promise<"later">((resolve) => setTimeout(resolve, ms, "later"));
+
 describe.runIf(enabled)("roles on PostgreSQL", () => {
   const schemaName = `rol_${Math.random().toString(36).slice(2, 10)}`;
   let client: pg.Client;
@@ -172,53 +214,18 @@ describe.runIf(enabled)("roles on PostgreSQL", () => {
       transactionIn(() => schemaName),
     );
 
-  /** A point where a request stops until the test lets it go on. */
-  const stop = () => {
-    const ends: { reach?: () => void; release?: () => void } = {};
-    const reached = new Promise<void>((resolve) => {
-      ends.reach = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-      ends.release = resolve;
-    });
-    return { reached, released, reach: () => ends.reach?.(), release: () => ends.release?.() };
-  };
   const opened: pg.Client[] = [];
-  /**
-   * One request of the product on a connection of its own, whose backend is known and whose transaction runs there too.
-   * With `holdAfter`, it stops right after its first statement that matches, until `hold.release()`.
-   */
+  /** One request of the product on a connection of its own, whose backend is known; see `onConnection` for `holdAfter`. */
   const request = async (holdAfter?: RegExp) => {
     const connection = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await connection.connect();
     opened.push(connection);
     await connection.query(`SET search_path TO ${schemaName}`);
     const pid = (await connection.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
-    const run: RolesQuery = async (sql, params) => (await connection.query(sql, params)).rows as never;
-    const hold = stop();
-    let holding = holdAfter;
-    const statement: RolesQuery = async (sql, params) => {
-      const rows = await run(sql, params);
-      if (holding?.test(sql)) {
-        holding = undefined;
-        hold.reach();
-        await hold.released;
-      }
-      return rows as never;
-    };
-    const transaction = async <T>(work: (q: RolesQuery) => Promise<T>): Promise<T> => {
-      await run("BEGIN");
-      const result = await work(statement).catch(async (error: unknown) => {
-        await run("ROLLBACK").catch(() => undefined); // the work's error is the one thrown
-        throw error;
-      });
-      await run("COMMIT");
-      return result;
-    };
+    const { run, statement, transaction, hold } = onConnection(connection, holdAfter);
     return { pid, run, hold, roles: shopRoles(statement, transaction) };
   };
   type Request = Awaited<ReturnType<typeof request>>;
-  const later = (ms: number) => new Promise<"later">((resolve) => setTimeout(() => resolve("later"), ms));
   /** Whether the request of backend `pid` comes to wait on a lock another transaction holds, or ends first (bounded). */
   const waitsOrEnds = async (pid: number, work: Promise<unknown>): Promise<"waits" | "ends"> => {
     const ended = work.then(
