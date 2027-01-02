@@ -321,6 +321,70 @@ describe("the layers of the standard", () => {
     ]);
   });
 
+  it("with the usual names too, one's own inside passes and the inside of a neighbour is refused, persistence included", () => {
+    layers({ features: ["^(app/)?features"] });
+    imports("app/adapters/mail/client.js");
+    imports("app/adapters/mail/send.js", "./client");
+    imports("app/adapters/mail/index.js", "./client");
+    imports("app/stores/users/query.js");
+    imports("app/stores/users/rows.js", "./query", "../orders/query");
+    imports("app/stores/orders/query.js", "../../adapters/mail/client", "../../adapters/mail");
+    imports("app/adapters/stripe/pay.js", "../../stores/users/query");
+    imports("app/features/a/own.js");
+    imports("app/features/a/x.js", "./own");
+    imports("app/features/b/x.js", "../a/own");
+    expect(layerViolations().sort()).toEqual([
+      ["app/adapters/stripe/pay.js", "layer-adapter-inside-is-private", "app/stores/users/query.js"],
+      ["app/features/b/x.js", "layer-feature-inside-is-private", "app/features/a/own.js"],
+      ["app/stores/orders/query.js", "layer-adapter-inside-is-private", "app/adapters/mail/client.js"],
+    ]);
+  });
+
+  it("a page, a component and a table of addresses are not taken for a layer by their name", () => {
+    layers({});
+    for (const name of ["next", "react"]) pkg(name, "exports.x = 1;\n");
+    for (const page of ["app/services/page.js", "app/rules/page.js", "app/api/rules/route.js"])
+      imports(page, "next", "react");
+    write("app/components/terms-of-service.jsx", `require("react");\n`);
+    write("app/components/password-rules.jsx", `require("react");\n`);
+    write("app/components/store/card.jsx", `require("react");\n`);
+    write("app/shop/page.js", `require("../components/store/card.jsx");\n`);
+    imports("app/lib/routes.js");
+    imports("app/lib/adapters/mail.js", "../routes");
+    expect(layerViolations()).toEqual([]);
+  });
+
+  it("an adapter in a service's folder is seen, and so is a route named like a test folder or an action", () => {
+    layers({});
+    for (const name of ["pg", "redis", "@krizaka/ui"]) pkg(name, "exports.x = 1;\n");
+    imports("app/services/user-repository.js", "pg");
+    imports("app/services/users.js", "./user-repository");
+    imports("app/stories/page.js", "pg");
+    imports("app/orders/actions.js", "pg");
+    imports("app/orders/rules.js", "redis", "@krizaka/ui");
+    expect(layerViolations().sort()).toEqual([
+      ["app/orders/actions.js", "layer-entry-calls-the-application", "node_modules/pg/index.js"],
+      ["app/orders/rules.js", "layer-domain-is-pure", "node_modules/@krizaka/ui/index.js"],
+      ["app/orders/rules.js", "layer-domain-is-pure", "node_modules/redis/index.js"],
+      ["app/services/users.js", "layer-application-uses-ports", "app/services/user-repository.js"],
+      ["app/stories/page.js", "layer-entry-calls-the-application", "node_modules/pg/index.js"],
+    ]);
+  });
+
+  it("two places of a layer that hold one file report it once, and a repository's own layer-* rule is left alone", () => {
+    pkg("pg", "exports.x = 1;\n");
+    imports("app/rules/price.js", "pg");
+    write(
+      ".dependency-cruiser.cjs",
+      `const preset = require(${JSON.stringify(SHARED)}).withOptions({ layers: ${JSON.stringify({ ...ALL_EMPTY, domain: ["^app/rules/", "price"] })} });
+       const own = { name: "layer-of-mine", severity: "error", from: { path: "^nowhere/" }, to: {} };
+       module.exports = { forbidden: [...preset.forbidden, own], options: preset.options };\n`,
+    );
+    expect(check().lines.filter((line) => line.includes("layer-"))).toEqual([
+      "new: layer-domain-is-pure: app/rules/price.js -> node_modules/pg/index.js",
+    ]);
+  });
+
   it("a route with SQL is refused and a route with a service passes", () => {
     layers({});
     pkg("drizzle-orm", "exports.x = 1;\n");
@@ -375,6 +439,8 @@ describe("the layers of the standard", () => {
     const { withOptions } = shared as unknown as { withOptions: (o: unknown) => unknown };
     expect(() => withOptions({ layers: { none: "" } })).toThrow("the reason");
     expect(() => withOptions({ layers: { domian: [] } })).toThrow("Unknown layer domian");
+    expect(() => withOptions({ layers: { domain: [] } })).toThrow("Layer domain has no place");
+    expect(() => withOptions({ layers: { client: { empty: "no browser" } } })).not.toThrow();
   });
 
   it("the recorded breaches only shrink", () => {

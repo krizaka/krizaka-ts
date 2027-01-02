@@ -12,8 +12,8 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** @type {{ EMPTY_ON_PURPOSE: string }} */
-const { EMPTY_ON_PURPOSE } = createRequire(import.meta.url)("../dependency-cruiser.cjs");
+/** @type {{ EMPTY_ON_PURPOSE: string, WATCHED_RULES: string[] }} */
+const { EMPTY_ON_PURPOSE, WATCHED_RULES } = createRequire(import.meta.url)("../dependency-cruiser.cjs");
 
 export const KNOWN_FILE = ".dependency-cruiser-known-violations.json";
 export const CONFIG_FILE = ".dependency-cruiser.cjs";
@@ -66,9 +66,6 @@ function resolveDepcruise(cwd) {
 
 /** @typedef {{ name: string, comment?: string, from: { path?: string, pathNot?: string } }} Rule */
 
-/** It has the places of `layer-adapter-knows-no-route`, and needs no file inside a folder. */
-const SAME_PLACES = "layer-adapter-inside-is-private";
-
 /**
  * The `layer-*` rules whose place matches no file of the run: dependency-cruiser says nothing of them, and they are always green.
  * @param {Rule[]} rules
@@ -76,10 +73,7 @@ const SAME_PLACES = "layer-adapter-inside-is-private";
  */
 export const emptyLayers = (rules, files) =>
   rules
-    .filter(
-      (rule) =>
-        rule.name.startsWith("layer-") && rule.name !== SAME_PLACES && !rule.comment?.includes(EMPTY_ON_PURPOSE),
-    )
+    .filter((rule) => WATCHED_RULES.includes(rule.name) && !rule.comment?.includes(EMPTY_ON_PURPOSE))
     .filter((rule) => !files.some((file) => watches(rule, file)))
     .map((rule) => `${rule.name}: ${rule.from.path} matches no file`);
 

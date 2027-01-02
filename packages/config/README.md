@@ -206,24 +206,29 @@ module.exports = require("@krizaka/config/dependency-cruiser").withOptions({
 // or, for a repository without layers: withOptions({ layers: { none: "a library of pure functions" } })
 ```
 
-| Layer         | Usual place (a folder, a file, or the end of a file's name)           | Rule                                                              | Never imports                                                                   |
-| :------------ | :-------------------------------------------------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------ |
-| `domain`      | `domain`, `rules`                                                     | `layer-domain-is-pure`                                            | a framework, a database, an HTTP client, the environment, an adapter            |
-| `application` | `application`, `service(s)`                                           | `layer-application-uses-ports`                                    | an adapter, SQL, a web type                                                     |
-| `ports`       | `port(s)`                                                             | `layer-ports-know-no-adapter`                                     | an adapter                                                                      |
-| `persistence` | `persistence`, `store(s)`, `repository`, `repositories`, `db`         | `layer-persistence-knows-no-route`                                | a route                                                                         |
-| `adapters`    | `adapter(s)`, `messaging`                                             | `layer-adapter-knows-no-route`, `layer-adapter-inside-is-private` | a route, the inside of another adapter (`adapters/<name>/…`, its `index` apart) |
-| `entry`       | `page`, `layout`, `route`… of `app/`, `route(s)`, `controller`, `job` | `layer-entry-calls-the-application`                               | SQL, a persistence adapter                                                      |
-| `client`      | none: declare it                                                      | `layer-client-imports-no-server`                                  | SQL, `server-only`, the environment, the persistence (an `import type` is fine) |
-| `features`    | none: declare it, as the folder that holds them (`^src/features/`)    | `layer-feature-inside-is-private`                                 | the inside of another feature                                                   |
+| Layer         | Usual place                                                                                                                         | Rule                                                                  | Never imports                                                                            |
+| :------------ | :---------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
+| `domain`      | `domain`, `rules`                                                                                                                   | `layer-domain-is-pure`                                                | a framework (`@krizaka/ui` too), a database, an HTTP client, the environment, an adapter |
+| `application` | `application`, `service(s)`                                                                                                         | `layer-application-uses-ports`                                        | an adapter, a database, a web type                                                       |
+| `ports`       | `port(s)`                                                                                                                           | `layer-ports-know-no-adapter`                                         | an adapter                                                                               |
+| `persistence` | `persistence`, `store(s)`, `repository`, `repositories`, `db`                                                                       | `layer-persistence-knows-no-route`, `layer-adapter-inside-is-private` | a route, the inside of an adapter                                                        |
+| `adapters`    | `adapter(s)`, `messaging`                                                                                                           | `layer-adapter-knows-no-route`, `layer-adapter-inside-is-private`     | a route, the inside of another adapter or of the persistence                             |
+| `entry`       | in `app/`: `page`, `layout`, `route`, `template`, `default`, `actions`; `middleware`, `proxy`; `routes/`, `controller(s)`, `job(s)` | `layer-entry-calls-the-application`                                   | SQL, a persistence adapter                                                               |
+| `client`      | none: declare it                                                                                                                    | `layer-client-imports-no-server`                                      | a database, `server-only`, the environment, the persistence (an `import type` is fine)   |
+| `features`    | none: declare the folder that holds them (`^src/features`)                                                                          | `layer-feature-inside-is-private`                                     | the inside of another feature                                                            |
 
-- `persistence` is the part of the adapters that holds SQL: an entry may call another adapter, never this one.
+- A usual name is a folder (`rules/`), a file (`rules.ts`) or the end of a file's name (`price-rules.ts`). It never takes a `.tsx`,
+  which draws, nor an entry of Next.js: `app/services/page.tsx` is a page. Declare the place when yours has another name.
+- A file is an adapter before it is a service: `services/user-repository.ts` is persistence.
+- The inside of an adapter is `adapters/<name>/…`, its `index` apart. The persistence is one adapter: its own folders may know each
+  other. An entry may call another adapter, never the persistence.
 - **A place that matches no file fails** in `krizaka-known-violations`, which names the layer's rule and the place. `{ empty: "why" }` lets
   it be empty; `{ path: [...], empty: "why" }` keeps watch on something deleted. `depcruise` alone says nothing of it.
+- Saying nothing at all still passes here: the conformance matrix will ask each repository for its layers (krizaka-internal#8200).
 - Today's breaches are recorded as below. Nothing has to be repaired, moved or renamed to adopt the layers.
 - It reads imports: `process.env` and the global `fetch` are not imports. The ast-grep rules `no-env-in-domain` and
   `no-db-in-service-or-rules` stay, for a repository that has not declared its layers.
-- A pattern holds at most 25 repetitions, none nested: dependency-cruiser refuses the others.
+- dependency-cruiser refuses a rule whose patterns hold more than 25 repetitions, or nested ones: keep the places short.
 
 #### Known violations (they only shrink)
 

@@ -22,6 +22,9 @@ const NODE_MODULES = "(^|/)node_modules/";
 /** Files that may import a dev dependency: tests, stories, scripts and the tools' own configuration. */
 const DEV_FILES = String.raw`(^|/)(tests?|__tests__|__mocks__|e2e|scripts|\.storybook|stories)/|[.](spec|test|stories|config)[.](js|mjs|cjs|jsx|ts|mts|cts|tsx)$|(^|/)\.[^/]+rc[.](js|cjs|mjs|ts)$|(^|/)\.dependency-cruiser[.]cjs$`;
 
+/** The tests alone: `app/stories/page.tsx` is a page. */
+const TEST_FILES = "(^|/)__(tests|mocks)__/|[.](spec|test|stories)[.][a-z]+$|^(tests?|e2e|scripts)/";
+
 /** @param {string[]} packages names, `prefix*` or `@scope/*`, as in covered-domains.json */
 const anyOf = (packages) => packages.map(refusedPattern);
 const SQL = anyOf([
@@ -37,23 +40,41 @@ const SQL = anyOf([
   "@neondatabase/*",
   "@krizaka/db",
 ]);
+/** The other databases: a store holds them, and nothing forbids them to an entry by name. */
+const DATABASE = [...SQL, ...anyOf(["mongodb", "mongoose", "redis", "ioredis"])];
 const WEB = anyOf(["next", "react", "react-dom", "express", "fastify", "hono", "koa"]);
+/** What draws: a framework for the domain. */
+const [UI = ""] = anyOf(["@krizaka/ui"]);
 const HTTP = anyOf(["http", "https", "node:http", "node:https", "axios", "got", "ky", "node-fetch", "undici"]);
 const ENVIRONMENT = ["(^|/)env(/|[.][a-z]+$)", ...anyOf(["@t3-oss/*", "server-only"])];
 
-/** A folder or a file of that name (`rules/`, `rules.ts`), or a file that ends with it (`price-rules.ts`, `price.rules.ts`). @param {string} names */
-const named = (names) => `(^|/)(${names})(/|[.][a-z]+$)|[.-](${names})[.][a-z]+$`;
+// dependency-cruiser refuses a rule whose pattern nests its repetitions or holds more than 25 of them, all places of a rule together:
+// the patterns below are written for that.
 
-// dependency-cruiser refuses a rule whose pattern nests its repetitions or holds more than 25 of them: `[.][a-z]+`, not every extension.
+/** What Next.js itself calls: an entry, whatever the address is named (`app/services/page.tsx`). */
+const NEXT_ENTRY = "(?:.*/|)app/(?:.*/|)(?:page|layout|route|template|default|actions)[.]";
 
+/**
+ * A folder or a file of that name (`rules/`, `rules.ts`), or a file that ends with it (`price-rules.ts`, `price.rules.ts`). Never an
+ * entry of Next.js, nor a `.tsx`, which draws: `components/terms-of-service.tsx` is no service.
+ * @param {string} names
+ */
+const named = (names) =>
+  `^(?!${NEXT_ENTRY}|.*[jt]sx$)(?:.*/|)(?:(?:${names})/|(?:[^/]*[.-]|)(?:${names})[.][cm]?[jt]s$)`;
+
+const USUAL_NAMES = {
+  domain: "domain|rules",
+  application: "application|services?",
+  ports: "ports?",
+  persistence: "persistence|stores?|repository|repositories|db",
+  adapters: "adapters?|messaging",
+};
 /** Where the five layers of the standard are, by the usual names of the family. `persistence` is the part of the adapters that holds SQL. */
 const USUAL_PLACES = {
-  domain: [named("domain|rules")],
-  application: [named("application|services?")],
-  ports: [named("ports?")],
-  persistence: [named("persistence|stores?|repository|repositories|db")],
-  adapters: [named("adapters?|messaging")],
-  entry: [`(^|/)app/(.+/|)(page|layout|route|template|default)[.][a-z]+$|${named("routes?|controllers?|jobs?")}`],
+  ...Object.fromEntries(Object.entries(USUAL_NAMES).map(([layer, names]) => [layer, [named(names)]])),
+  entry: [
+    `^(?:${NEXT_ENTRY}|(?:src/|)(?:middleware|proxy)[.]|(?:.*/|)(?:(?:routes|controllers?|jobs?)/|(?:[^/]*[.-]|)(?:controller|job)[.][cm]?[jt]s$))`,
+  ],
 };
 /** The two boundaries a path's name cannot tell: they are held where a repository declares them. */
 const DECLARED_ONLY = ["client", "features"];
@@ -70,25 +91,39 @@ const EMPTY_ON_PURPOSE = "Empty on purpose: ";
 /**
  * The places of every layer: declared, or the usual ones.
  * @param {Partial<Record<LayerName, Layer>>} declared
- * @returns {Record<LayerName, { path: string[], empty?: string }>}
+ * @returns {Record<LayerName, { path: string[], folders: string[], empty?: string }>}
  */
 function placesOf(declared) {
   const names = [...Object.keys(USUAL_PLACES), ...DECLARED_ONLY];
   const unknown = Object.keys(declared).filter((name) => !names.includes(name));
   if (unknown.length > 0) throw new Error(`Unknown layer ${unknown.join(", ")}: the layers are ${names.join(", ")}.`);
   const place = (/** @type {string} */ name) => {
-    const usual = /** @type {Record<string, string[]>} */ (USUAL_PLACES)[name] ?? [];
-    const layer = /** @type {Record<string, Layer | undefined>} */ (declared)[name] ?? usual;
-    return Array.isArray(layer) ? { path: layer } : { path: layer.path ?? usual, empty: layer.empty };
+    const usual = /** @type {Record<string, string[]>} */ (USUAL_PLACES)[name];
+    const layer = /** @type {Record<string, Layer | undefined>} */ (declared)[name];
+    const { path, empty } = Array.isArray(layer) ? { path: layer, empty: undefined } : (layer ?? {});
+    if (path?.length === 0)
+      throw new Error(
+        `Layer ${name} has no place: give its paths, or the reason it is empty (\`{ empty: "reason" }\`).`,
+      );
+    const usualFolders = name in USUAL_NAMES ? [usualFolder(/** @type {keyof typeof USUAL_NAMES} */ (name))] : [];
+    return { path: path ?? usual ?? [], folders: path ? path.map(folderOf) : usualFolders, empty };
   };
   return /** @type {ReturnType<typeof placesOf>} */ (Object.fromEntries(names.map((name) => [name, place(name)])));
 }
 
-/** How many groups a pattern captures: the next one comes after them. @param {string} pattern */
-const groupsOf = (pattern) => (new RegExp(`${pattern}|`).exec("")?.length ?? 1) - 1;
+/** @param {keyof typeof USUAL_NAMES} layer */
+const usualFolder = (layer) => `^(?:.*/|)(?:${USUAL_NAMES[layer]})/`;
 
-/** What lies inside the folders a place holds (`adapters/<name>/…`), its index apart: that is the way in. @param {string} place */
-const insideOf = (place) => `(?:${place})[^/]+/(?!index[.][a-z]+$)`;
+/** An escape, or the opening of a group that captures. In a class, `[(]` then also takes `?` and `:`, which no path holds. */
+const TOKEN = /\\.|\(\?<\w+>|\((?!\?)/g;
+/** A declared place without a group of its own, so that `$1` is the rule's. @param {string} place */
+const uncaptured = (place) => place.replace(TOKEN, (token) => (token.startsWith("(") ? "(?:" : token));
+
+/** A declared place as the folder it names, with or without its last slash. @param {string} place */
+const folderOf = (place) => `(?:${uncaptured(place).replace(/\/$/, "")})/`;
+
+/** What lies inside the folders a folder holds (`adapters/<name>/…`), their index apart: that is the way in. @param {string} folder */
+const insideOf = (folder) => `${folder}[^/]+/(?!index[.])`;
 
 /**
  * One rule per place, so that a place that matches no file is seen even beside one that does.
@@ -106,52 +141,60 @@ function layerRules(layers) {
   /** @param {LayerName} layer @param {string} comment */
   const explain = (layer, comment) =>
     places[layer].empty ? `${comment} ${EMPTY_ON_PURPOSE}${places[layer].empty}` : comment;
+  /** An adapter or an entry keeps its name inside a service's folder: the file is that first. */
+  const outer = [NODE_MODULES, DEV_FILES, ...adapters];
+  const notFrom = { domain: outer, application: outer, ports: outer, entry: [NODE_MODULES, TEST_FILES] };
   /**
    * @param {string} name
    * @param {LayerName} layer
    * @param {string} comment
-   * @param {Record<string, unknown>} to
+   * @param {{ path: string[], dependencyTypesNot?: string[] }} to
    */
   const rule = (name, layer, comment, to) =>
     places[layer].path.map((path) => ({
       name,
       severity: "error",
       comment: explain(layer, comment),
-      from: { path, pathNot: [NODE_MODULES, DEV_FILES] },
+      from: { path, pathNot: /** @type {Record<string, string[]>} */ (notFrom)[layer] ?? [NODE_MODULES, DEV_FILES] },
       to,
     }));
+  /** The files an adapter layer holds outside its folders (`mail-adapter.ts`), after the folder, which says which adapter it is. @param {LayerName} layer @param {number} index */
+  const elsewhere = (layer, index) => (layer === "adapters" ? `|${uncaptured(places[layer].path[index] ?? "")}` : "");
   /**
-   * From one folder of a place to the inside of another.
+   * From one folder of a layer to the inside of another: of the same layer, or of `others`.
    * @param {string} name
    * @param {LayerName} layer
    * @param {string} comment
+   * @param {string[]} [others]
    */
-  const insideIsPrivate = (name, layer, comment) =>
-    places[layer].path.map((place, _index, all) => ({
+  const insideIsPrivate = (name, layer, comment, others = []) =>
+    places[layer].folders.map((folder, index, folders) => ({
       name,
       severity: "error",
       comment: explain(layer, comment),
-      from: { path: `(?:${place})(?:([^/]+)/|)`, pathNot: [NODE_MODULES, DEV_FILES] },
-      to: { path: all.map(insideOf), pathNot: [`(?:${place})$${groupsOf(place) + 1}/`] },
+      from: { path: `${folder}(?:([^/]+)/|)${elsewhere(layer, index)}`, pathNot: [NODE_MODULES, DEV_FILES] },
+      to: { path: [...folders, ...others].map(insideOf), pathNot: [`${folder}$1/`] },
     }));
+  const ADAPTER_INSIDE =
+    "An adapter never imports the inside of another: go through its index, or move what both need to a module of its own.";
   return [
     ...rule(
       "layer-domain-is-pure",
       "domain",
       "The domain imports itself, the language and value types: no framework, no database, no HTTP, no environment. Pass the value in, or move the call to an adapter behind a port.",
-      { path: [...SQL, ...WEB, ...HTTP, ...ENVIRONMENT, ...adapters], pathNot: places.domain.path },
+      { path: [...DATABASE, ...WEB, UI, ...HTTP, ...ENVIRONMENT, ...adapters] },
     ),
     ...rule(
       "layer-application-uses-ports",
       "application",
       "A service imports the domain and the ports: no adapter, no SQL, no web type. Declare what it needs as a port, and let an adapter implement it.",
-      { path: [...SQL, ...WEB, ...adapters], pathNot: places.application.path },
+      { path: [...DATABASE, ...WEB, ...adapters] },
     ),
     ...rule(
       "layer-ports-know-no-adapter",
       "ports",
       "A port says what the application needs; it never imports the adapter that answers.",
-      { path: adapters, pathNot: places.ports.path },
+      { path: adapters },
     ),
     ...rule(
       "layer-persistence-knows-no-route",
@@ -162,11 +205,15 @@ function layerRules(layers) {
     ...rule("layer-adapter-knows-no-route", "adapters", "An adapter implements a port; it never imports a route.", {
       path: places.entry.path,
     }),
-    ...insideIsPrivate(
-      "layer-adapter-inside-is-private",
-      "adapters",
-      "An adapter never imports the inside of another: go through its index, or move what both need to a module of its own.",
-    ),
+    ...insideIsPrivate("layer-adapter-inside-is-private", "adapters", ADAPTER_INSIDE, places.persistence.folders),
+    // the persistence is one adapter: its own folders may know each other
+    ...places.persistence.path.map((path) => ({
+      name: "layer-adapter-inside-is-private",
+      severity: "error",
+      comment: explain("persistence", ADAPTER_INSIDE),
+      from: { path, pathNot: [NODE_MODULES, DEV_FILES] },
+      to: { path: places.adapters.folders.map(insideOf) },
+    })),
     ...rule(
       "layer-entry-calls-the-application",
       "entry",
@@ -177,7 +224,7 @@ function layerRules(layers) {
       "layer-client-imports-no-server",
       "client",
       "A client module never imports server code: it would be sent to the browser, or break the build. Fetch the data on the server and pass it as props.",
-      { path: [...SQL, ...ENVIRONMENT, ...places.persistence.path], dependencyTypesNot: ["type-only"] },
+      { path: [...DATABASE, ...ENVIRONMENT, ...places.persistence.path], dependencyTypesNot: ["type-only"] },
     ),
     ...insideIsPrivate(
       "layer-feature-inside-is-private",
@@ -253,3 +300,17 @@ module.exports = createConfig();
 // not enumerable: dependency-cruiser validates the keys of the configuration it loads
 Object.defineProperty(module.exports, "withOptions", { value: createConfig, enumerable: false });
 Object.defineProperty(module.exports, "EMPTY_ON_PURPOSE", { value: EMPTY_ON_PURPOSE, enumerable: false });
+/** The layer rules of this preset whose place must match a file (`krizaka-known-violations`): never a rule of the repository's own. */
+Object.defineProperty(module.exports, "WATCHED_RULES", {
+  value: [
+    "layer-domain-is-pure",
+    "layer-application-uses-ports",
+    "layer-ports-know-no-adapter",
+    "layer-persistence-knows-no-route",
+    "layer-adapter-knows-no-route",
+    "layer-entry-calls-the-application",
+    "layer-client-imports-no-server",
+    "layer-feature-inside-is-private",
+  ],
+  enumerable: false,
+});
