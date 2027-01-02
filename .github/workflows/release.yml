@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: pnpm, registry-url: https://registry.npmjs.org }
       - run: npm install -g --ignore-scripts npm@11.6.2 # trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 ships npm 10
       - run: pnpm install --frozen-lockfile
@@ -50,7 +50,7 @@ jobs:
       # repository of krizaka/.github's release-consumers.json that depends on a package of the list gets a `krizaka-release`
       # dispatch and its bump-krizaka.yml opens the bump pull request. The conformance matrix (release-propagation) proves it landed.
       - if: steps.release.outputs.packages != '' && vars.RELEASE_APP_ID != ''
-        uses: krizaka/.github/actions/dispatch-release@1b2124d2a6a7f7e454d40ef3611443564493f849 # main
+        uses: krizaka/.github/actions/dispatch-release@9368f566f0e59dd47f0161323956146c39330590 # main
         with:
           packages: ${{ steps.release.outputs.packages }}
           app-id: ${{ vars.RELEASE_APP_ID }}
@@ -71,7 +71,7 @@ jobs:
       # org.json changes in place (the stable name), so the pull zone is purged right after the publish (krizaka/.github#303).
       # The hashed copies are immutable and never purged. Needs the organisation secret MEDIA_ACCOUNT_API_KEY (the Bunny account key).
       - if: steps.release.outputs.packages != ''
-        uses: krizaka/.github/actions/cdn-purge@1b2124d2a6a7f7e454d40ef3611443564493f849 # main (krizaka/.github#303)
+        uses: krizaka/.github/actions/cdn-purge@9368f566f0e59dd47f0161323956146c39330590 # main (krizaka/.github#303)
         with:
           urls: https://krizaka-assets.b-cdn.net/org/v1/org.json
           account-key: ${{ secrets.MEDIA_ACCOUNT_API_KEY }}
@@ -93,7 +93,7 @@ jobs:
       # Until they exist the step is skipped and GITHUB_TOKEN is used, as before.
       - id: app
         if: ${{ vars.RELEASE_APP_ID != '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -117,7 +117,7 @@ jobs:
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       # Opens or updates « chore: version packages »; it publishes nothing. changesets/action v2 = Changesets CLI v3 (v1 reads the v3
       # pre-release folder `.changeset/pre/` as a v1 changeset and fails). Inputs are kebab-case; the token goes through `github-token`.
-      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           # The version bump changes workspace dependants (`@krizaka/config` ^0.7.0 to ^0.8.0): the lockfile follows in the same
           # PR, or the next frozen install fails (run 40070679529). The script lives in package.json (run 40072186334).
