@@ -16,8 +16,28 @@ export interface Member {
   consentedAt: Date;
 }
 
-export const JOINED = { added: "added", renewed: "renewed", full: "full" } as const;
+/** `outdated`: the link was made before the person left the list, so it no longer speaks for them. */
+export const JOINED = { added: "added", renewed: "renewed", full: "full", outdated: "outdated" } as const;
 export type Joined = (typeof JOINED)[keyof typeof JOINED];
+
+/** What a confirmation is checked against, in the same transaction that writes the person. */
+export interface JoinTerms {
+  /** The most people the list holds. */
+  max: number;
+  /** When the confirmation link was made. */
+  askedAt: Date;
+  /** The marks this address may have left under. */
+  marks: readonly string[];
+}
+
+/** A person who leaves: kept as a mark, a keyed hash, until the links made before are all expired. */
+export interface Departure {
+  list: string;
+  email: string;
+  mark: string;
+  leftAt: Date;
+  forgetAt: Date;
+}
 
 /** What one list received from one source. Counts only: nothing here names a person. */
 export interface Total {
@@ -35,9 +55,12 @@ export interface OptInStore {
   countRequest(list: string, source: string): Promise<void>;
   /** True when the list holds `max` people. */
   isFull(list: string, max: number): Promise<boolean>;
-  /** Adds a person, or renews the one already there; `full` when a new person would pass `max`, exact under concurrency. */
-  join(member: Member, max: number): Promise<Joined>;
-  /** Deletes the person from this list only; false when they were not on it. */
-  leave(list: string, email: string): Promise<boolean>;
+  /**
+   * Adds a person; one already there keeps their date and source, the proof of consent and the place in the queue, and only changes
+   * language. `full` when a new person would pass `max`, `outdated` when they left at or after `askedAt`; both exact under concurrency.
+   */
+  join(member: Member, terms: JoinTerms): Promise<Joined>;
+  /** Deletes the person from this list only and keeps the mark; false when they were not on it. Forgets the marks past their date. */
+  leave(departure: Departure): Promise<boolean>;
   totals(): Promise<Total[]>;
 }

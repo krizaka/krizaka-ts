@@ -1,5 +1,7 @@
+import { addHours } from "@krizaka/time";
+
 import { isMailable, normalizeEmail } from "./email";
-import { createLinks, type LinkRefusal, PURPOSE } from "./link";
+import { createLinks, LINK_REFUSAL, type LinkRefusal, PURPOSE } from "./link";
 import { type Clock, JOINED, type Locale, type OptInStore, type Total } from "./port";
 
 /** The source kept when the page names one the product did not declare: a made-up name never reaches the table. */
@@ -11,8 +13,10 @@ export type Refusal = (typeof REFUSAL)[keyof typeof REFUSAL];
 export interface OptInOptions {
   store: OptInStore;
   clock: Clock;
-  /** Signs the links; at least 32 characters. */
+  /** Seals the links; at least 32 characters. */
   secret: string;
+  /** The secrets used before this one. Keep each of them: the removal links already mailed open with them. */
+  previousSecrets?: readonly string[];
   /** The lists this product keeps, such as `["folioviv"]`. */
   lists: readonly string[];
   /** Where an address may come from, such as `["home", "linkedin"]`. Anything else is counted as `other`. */
@@ -42,9 +46,9 @@ export type LeaveResult = { ok: true; locale: Locale } | { ok: false; reason: Li
 export interface OptIn {
   /** Makes the link to mail. Keeps no address; the answer never says whether the person is already on the list. */
   request(input: JoinRequest): Promise<RequestResult>;
-  /** The confirmation link was opened: the person joins this list. Opening it twice changes nothing. */
+  /** The confirmation link was opened: the person joins this list. Opening it twice changes nothing; after a removal, it is `expired`. */
   confirm(list: string, token: string): Promise<ConfirmResult>;
-  /** The removal link was opened: the person is deleted from this list. Opening it twice is fine. */
+  /** The removal link was opened: the person is deleted from this list, and no confirmation link made before works any more. */
   leave(list: string, token: string): Promise<LeaveResult>;
   /** The removal token of a mail to a member. */
   leaveToken(member: { list: string; email: string; locale: Locale }): string;
@@ -59,7 +63,7 @@ export function createOptIn(options: OptInOptions): OptIn {
   const { store, clock, lists, sources, maxMembers, confirmHours } = options;
   const links = createLinks(options);
   const leaveToken: OptIn["leaveToken"] = ({ list, email, locale }) =>
-    links.sign(PURPOSE.leave, { list, email: normalizeEmail(email), locale, source: OTHER_SOURCE });
+    links.make(PURPOSE.leave, list, { email: normalizeEmail(email), locale, source: OTHER_SOURCE });
 
   return {
     async request({ list, email: given, locale, source }) {
@@ -69,24 +73,38 @@ export function createOptIn(options: OptInOptions): OptIn {
       const email = normalizeEmail(given);
       const from = sources.find((known) => known === source) ?? OTHER_SOURCE;
       await store.countRequest(list, from);
-      const confirmToken = links.sign(PURPOSE.confirm, { list, email, locale, source: from });
+      const confirmToken = links.make(PURPOSE.confirm, list, { email, locale, source: from });
       return { ok: true, email, confirmToken, confirmHours };
     },
 
     async confirm(list, token) {
+      if (!lists.includes(list)) return { ok: false, reason: LINK_REFUSAL.invalid };
       const reading = links.read(PURPOSE.confirm, list, token);
       if (!reading.ok) return reading;
       const { email, locale } = reading.subject;
-      const joined = await store.join({ ...reading.subject, consentedAt: clock.now() }, maxMembers);
+      const joined = await store.join(
+        { ...reading.subject, list, consentedAt: clock.now() },
+        { max: maxMembers, askedAt: reading.madeAt, marks: links.marksOf(list, email) },
+      );
+      if (joined === JOINED.outdated) return { ok: false, reason: LINK_REFUSAL.expired, locale };
       if (joined === JOINED.full) return { ok: false, reason: REFUSAL.full, locale };
-      return { ok: true, email, locale, isNew: joined === JOINED.added, leaveToken: leaveToken(reading.subject) };
+      return {
+        ok: true,
+        email,
+        locale,
+        isNew: joined === JOINED.added,
+        leaveToken: leaveToken({ list, email, locale }),
+      };
     },
 
     async leave(list, token) {
       const reading = links.read(PURPOSE.leave, list, token);
       if (!reading.ok) return reading;
-      await store.leave(list, reading.subject.email);
-      return { ok: true, locale: reading.subject.locale };
+      const { email, locale } = reading.subject;
+      const [mark = ""] = links.marksOf(list, email);
+      const leftAt = clock.now();
+      await store.leave({ list, email, mark, leftAt, forgetAt: addHours(leftAt, confirmHours) });
+      return { ok: true, locale };
     },
 
     leaveToken,

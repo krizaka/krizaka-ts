@@ -66,6 +66,7 @@
   },
   "dependencies": {
     "@krizaka/db": "workspace:^",
+    "@krizaka/storage": "workspace:^",
     "@krizaka/time": "workspace:^"
   },
   "peerDependencies": {

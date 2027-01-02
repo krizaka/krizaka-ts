@@ -598,6 +598,9 @@ importers:
       '@krizaka/db':
         specifier: workspace:^
         version: link:../db
+      '@krizaka/storage':
+        specifier: workspace:^
+        version: link:../storage
       '@krizaka/time':
         specifier: workspace:^
         version: link:../time

@@ -2,7 +2,8 @@ import { defineModule } from "@krizaka/db";
 
 /**
  * The tables of « opt_in », created in the product's own database. `members` holds a person only after the confirmation link was
- * opened, with the proof of consent; leaving deletes the row. `requests` holds counts, never an address.
+ * opened, with the proof of consent; leaving deletes the row. `departures` holds a
+ * keyed hash of who left, until the links made before are expired. `requests` holds counts, never an address.
  */
 export const optInSchema = defineModule({
   module: "opt_in",
@@ -19,6 +20,14 @@ CREATE TABLE ${c.schema}.members (
   consented_at timestamptz NOT NULL,
   PRIMARY KEY (list, email)
 );
+CREATE TABLE ${c.schema}.departures (
+  list      text        NOT NULL CHECK (char_length(list) BETWEEN 1 AND 60),
+  mark      text        NOT NULL CHECK (mark ~ '^[0-9a-f]{64}$'),
+  left_at   timestamptz NOT NULL,
+  forget_at timestamptz NOT NULL,
+  PRIMARY KEY (list, mark)
+);
+CREATE INDEX departures_forget_at ON ${c.schema}.departures (forget_at);
 CREATE TABLE ${c.schema}.requests (
   list   text   NOT NULL CHECK (char_length(list) BETWEEN 1 AND 60),
   source text   NOT NULL CHECK (char_length(source) BETWEEN 1 AND 60),

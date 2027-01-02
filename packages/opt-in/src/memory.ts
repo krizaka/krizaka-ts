@@ -1,10 +1,11 @@
-import { JOINED, type Member, type OptInStore, type Total } from "./port";
+import { type Departure, JOINED, type Member, type OptInStore, type Total } from "./port";
 
 const keyOf = (list: string, name: string) => JSON.stringify([list, name]);
 
 /** A list kept in this process, for tests and demos: it forgets everyone at a restart. */
 export function memoryOptInStore(): OptInStore {
   const members = new Map<string, Member>();
+  const departures = new Map<string, Departure>();
   const requests = new Map<string, { list: string; source: string; count: number }>();
   const size = (list: string) => [...members.values()].filter((member) => member.list === list).length;
 
@@ -15,14 +16,21 @@ export function memoryOptInStore(): OptInStore {
       return Promise.resolve();
     },
     isFull: (list, max) => Promise.resolve(size(list) >= max),
-    join(member, max) {
+    join(member, { max, askedAt, marks }) {
+      const left = marks.map((mark) => departures.get(keyOf(member.list, mark)));
+      if (left.some((departure) => departure && departure.leftAt >= askedAt)) return Promise.resolve(JOINED.outdated);
       const key = keyOf(member.list, member.email);
-      const known = members.has(key);
+      const known = members.get(key);
       if (!known && size(member.list) >= max) return Promise.resolve(JOINED.full);
-      members.set(key, { ...member });
+      members.set(key, known ? { ...known, locale: member.locale } : { ...member });
       return Promise.resolve(known ? JOINED.renewed : JOINED.added);
     },
-    leave: (list, email) => Promise.resolve(members.delete(keyOf(list, email))),
+    leave(departure) {
+      const { list, email, mark, leftAt } = departure;
+      for (const [key, old] of departures) if (old.list === list && old.forgetAt < leftAt) departures.delete(key);
+      departures.set(keyOf(list, mark), { ...departure });
+      return Promise.resolve(members.delete(keyOf(list, email)));
+    },
     totals() {
       const totals = new Map<string, Total>();
       const at = (list: string, source: string) => {

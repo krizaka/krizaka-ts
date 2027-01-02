@@ -9,7 +9,7 @@ const SECRET = "a-test-secret-of-at-least-32-characters";
 const START = Date.parse("2027-01-02T12:00:00.000Z");
 const HOUR = 3_600_000;
 
-function setUp(over: { maxMembers?: number; secret?: string } = {}) {
+function setUp(over: { maxMembers?: number; secret?: string; previousSecrets?: string[]; lists?: string[] } = {}) {
   const time = { ms: START };
   const store = memoryOptInStore();
   const optIn = createOptIn({
@@ -84,13 +84,15 @@ describe("the confirmation link", () => {
   it("is refused when it was changed, signed by another secret, or made for another list or purpose", async () => {
     const { optIn, ask } = setUp();
     const token = await ask();
-    const [body = "", signature = ""] = token.split(".");
-    const forged = Buffer.from(
-      Buffer.from(body, "base64url").toString().replace("ana@example.com", "eve@example.com"),
-    ).toString("base64url");
+    const sealed = Buffer.from(token.slice(2), "base64url");
+    const changed = [0, 12, 28, sealed.length - 1].map((at) => {
+      const copy = Buffer.from(sealed);
+      copy.writeUInt8(copy.readUInt8(at) ^ 1, at);
+      return `1.${copy.toString("base64url")}`;
+    });
     const foreign = await setUp({ secret: `${SECRET}-of-someone-else` }).ask();
     const leaving = optIn.leaveToken({ list: "verikora", email: "ana@example.com", locale: "fr" });
-    const bad = [`${forged}.${signature}`, body, `${token}.x`, "", ".", "x".repeat(3000), foreign, leaving];
+    const bad = [...changed, token.slice(2), `2${token.slice(1)}`, "", "1.", "x".repeat(3000), foreign, leaving];
     const refused = { ok: false, reason: "invalid" };
     for (const wrong of bad) expect(await optIn.confirm("verikora", wrong)).toEqual(refused);
     expect(await optIn.confirm("folioviv", token)).toEqual(refused);
@@ -105,7 +107,52 @@ describe("the confirmation link", () => {
   });
 });
 
+describe("what a link shows and survives", () => {
+  it("never shows the address, the list or the source to who reads the URL", async () => {
+    const { optIn, ask } = setUp();
+    const leaving = optIn.leaveToken({ list: "verikora", email: "ana@example.com", locale: "fr" });
+    for (const token of [await ask(), leaving]) {
+      const seen = token + Buffer.from(token.slice(2), "base64url").toString("latin1");
+      expect(seen).not.toMatch(/ana|example|verikora|home/);
+    }
+  });
+
+  it("opens the links mailed under a previous secret, and makes none with it", async () => {
+    const before = setUp();
+    const confirming = await before.ask();
+    const leaving = before.optIn.leaveToken({ list: "verikora", email: "ana@example.com", locale: "fr" });
+    const secret = "the-new-secret-of-at-least-32-characters";
+    const after = setUp({ secret, previousSecrets: [SECRET] });
+    expect(await after.optIn.confirm("verikora", confirming)).toMatchObject({ ok: true, isNew: true });
+    expect(await after.optIn.leave("verikora", leaving)).toEqual({ ok: true, locale: "fr" });
+    expect(await after.optIn.confirm("verikora", confirming)).toEqual({ ok: false, reason: "expired", locale: "fr" });
+    expect(await before.optIn.confirm("verikora", await after.ask())).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("confirms nothing for a list the product closed, and still lets people leave it", async () => {
+    const before = setUp();
+    const token = await before.ask();
+    const leaving = before.optIn.leaveToken({ list: "verikora", email: "ana@example.com", locale: "fr" });
+    const { optIn } = setUp({ lists: ["folioviv"] });
+    expect(await optIn.confirm("verikora", token)).toEqual({ ok: false, reason: "invalid" });
+    expect(await optIn.leave("verikora", leaving)).toMatchObject({ ok: true });
+  });
+});
+
 describe("the removal link", () => {
+  it("ends the confirmation links made before it, until the person asks again", async () => {
+    const { optIn, ask, time } = setUp();
+    const [token, unused] = [await ask(), await ask()];
+    const joined = await optIn.confirm("verikora", token);
+    if (!joined.ok) throw new Error(joined.reason);
+    time.ms = START + HOUR;
+    await optIn.leave("verikora", joined.leaveToken);
+    for (const old of [token, unused])
+      expect(await optIn.confirm("verikora", old)).toEqual({ ok: false, reason: "expired", locale: "fr" });
+    time.ms = START + 2 * HOUR;
+    expect(await optIn.confirm("verikora", await ask())).toMatchObject({ ok: true, isNew: true });
+  });
+
   it("still works years later, twice, and on its own list only", async () => {
     const { optIn, ask, time } = setUp();
     const joined = await optIn.confirm("verikora", await ask());
@@ -124,6 +171,7 @@ describe("the removal link", () => {
 
 it("refuses a short secret", () => {
   expect(() => setUp({ secret: "short" })).toThrow("OPT_IN_WEAK_SECRET");
+  expect(() => setUp({ previousSecrets: ["short"] })).toThrow("OPT_IN_WEAK_SECRET");
 });
 
 it("accepts usual addresses and refuses what could break a mail header", () => {

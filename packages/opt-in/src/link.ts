@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, hkdfSync } from "node:crypto";
 
+import { openBytes, sealBytes } from "@krizaka/storage/node";
 import { addHours } from "@krizaka/time";
 
 import { isMailable } from "./email";
@@ -13,77 +14,101 @@ export type LinkRefusal = (typeof LINK_REFUSAL)[keyof typeof LINK_REFUSAL];
 
 /** Who a link speaks for. */
 export interface LinkSubject {
-  list: string;
   email: string;
   locale: Locale;
   source: string;
 }
 
-/** `locale` is given for an expired link too, so the page that says so speaks the person's language. */
-export type LinkReading = { ok: true; subject: LinkSubject } | { ok: false; reason: LinkRefusal; locale?: Locale };
-
-/** What the token carries; `until` (epoch milliseconds) only on a confirmation. */
+/** What the token carries: when it was made, and `until` (both epoch milliseconds) only on a confirmation. */
 interface Payload extends LinkSubject {
-  purpose: Purpose;
+  at: number;
   until?: number;
 }
+
+/** `locale` is given for an expired link too, so the page that says so speaks the person's language. */
+export type LinkReading =
+  { ok: true; subject: LinkSubject; madeAt: Date } | { ok: false; reason: LinkRefusal; locale?: Locale };
 
 const MIN_SECRET_LENGTH = 32;
 // @fixed: a token holds one address and a few short names; anything longer was not made here
 const MAX_TOKEN_LENGTH = 2048;
+/** The first characters of a token: a later format takes another number, and this one stays readable. */
+const FORMAT = "1.";
 
 const isLocale = (value: unknown): value is Locale => LOCALES.some((locale) => locale === value);
 
-function parse(encoded: string): Payload | null {
-  try {
-    const value = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Partial<Payload> | null;
-    const { list, email, locale, source, purpose, until } = value ?? {};
-    if (typeof list !== "string" || typeof source !== "string" || typeof email !== "string") return null;
-    if (!isMailable(email) || !isLocale(locale)) return null;
-    if (purpose === PURPOSE.leave) return { list, email, locale, source, purpose };
-    return purpose === PURPOSE.confirm && typeof until === "number"
-      ? { list, email, locale, source, purpose, until }
-      : null;
-  } catch {
-    return null; // not JSON: not a token of ours
-  }
+/** One key per use, so a link and a departure mark never share one. */
+const keyFrom = (secret: string, use: string): Uint8Array =>
+  new Uint8Array(hkdfSync("sha256", secret, "", `krizaka.opt-in.${use}`, 32));
+
+function parse(text: string): Payload | null {
+  const { email, locale, source, at, until } = JSON.parse(text) as Partial<Payload>;
+  if (typeof email !== "string" || typeof source !== "string" || typeof at !== "number") return null;
+  if (!isMailable(email) || !isLocale(locale)) return null;
+  return { email, locale, source, at, until };
 }
 
 /**
- * The signed links of a list. A confirmation expires; a removal link never does, because every mail already sent carries one.
- * @param options.secret at least 32 characters, given by the product
+ * The sealed links of a list: the address inside is unreadable without the secret, and a link opens for its own list and purpose
+ * only. A confirmation expires; a removal link never does, because every mail already sent carries one.
+ * @param options.secret at least 32 characters, given by the product; it makes every new link
+ * @param options.previousSecrets the secrets used before: they still open the links already mailed, and make none
  */
-export function createLinks(options: { secret: string; clock: Clock; confirmHours: number }) {
-  const { secret, clock, confirmHours } = options;
-  if (secret.length < MIN_SECRET_LENGTH) {
-    throw new RangeError(`OPT_IN_WEAK_SECRET: the secret needs at least ${MIN_SECRET_LENGTH} characters`);
+export function createLinks(options: {
+  secret: string;
+  previousSecrets?: readonly string[];
+  clock: Clock;
+  confirmHours: number;
+}) {
+  const { secret, previousSecrets = [], clock, confirmHours } = options;
+  const secrets = [secret, ...previousSecrets];
+  if (secrets.some((one) => one.length < MIN_SECRET_LENGTH)) {
+    throw new RangeError(`OPT_IN_WEAK_SECRET: a secret needs at least ${MIN_SECRET_LENGTH} characters`);
   }
-  const signatureOf = (encoded: string) => createHmac("sha256", secret).update(encoded).digest();
+  const linkKey = keyFrom(secret, "link");
+  const linkKeys = secrets.map((one) => keyFrom(one, "link"));
+  const markKeys = secrets.map((one) => keyFrom(one, "departure"));
+  const contextOf = (purpose: Purpose, list: string) => `${FORMAT}${purpose}.${list}`;
+
+  function open(context: string, sealed: Uint8Array): Payload | null {
+    for (const key of linkKeys) {
+      try {
+        return parse(openBytes(sealed, key, context).toString("utf8"));
+      } catch {
+        // not sealed with this key: the next one is tried
+      }
+    }
+    return null;
+  }
 
   return {
-    sign(purpose: Purpose, subject: LinkSubject): string {
-      const { list, email, locale, source } = subject;
-      const until = purpose === PURPOSE.confirm ? addHours(clock.now(), confirmHours).valueOf() : undefined;
-      const payload: Payload = { list, email, locale, source, purpose, until };
-      const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
-      return `${encoded}.${signatureOf(encoded).toString("base64url")}`;
+    make(purpose: Purpose, list: string, { email, locale, source }: LinkSubject): string {
+      const now = clock.now();
+      const until = purpose === PURPOSE.confirm ? addHours(now, confirmHours).valueOf() : undefined;
+      const payload: Payload = { email, locale, source, at: now.valueOf(), until };
+      const sealed = sealBytes(Buffer.from(JSON.stringify(payload)), linkKey, contextOf(purpose, list));
+      return `${FORMAT}${sealed.toString("base64url")}`;
     },
 
     /** Reads a token for one purpose and one list: a genuine link of another list is `invalid` here. */
     read(purpose: Purpose, list: string, token: string): LinkReading {
-      const invalid = { ok: false, reason: LINK_REFUSAL.invalid } as const;
-      if (token.length > MAX_TOKEN_LENGTH) return invalid;
-      const [encoded = "", signature = "", ...rest] = token.split(".");
-      const given = Buffer.from(signature, "base64url");
-      const expected = signatureOf(encoded);
-      if (rest.length > 0 || given.length !== expected.length || !timingSafeEqual(given, expected)) return invalid;
-      const payload = parse(encoded);
-      if (payload?.purpose !== purpose || payload.list !== list) return invalid;
-      const { email, locale, source, until } = payload;
+      const isOurs = token.length <= MAX_TOKEN_LENGTH && token.startsWith(FORMAT);
+      const sealed = Buffer.from(token.slice(FORMAT.length), "base64url");
+      const payload = isOurs ? open(contextOf(purpose, list), sealed) : null;
+      if (!payload) return { ok: false, reason: LINK_REFUSAL.invalid };
+      const { email, locale, source, at, until } = payload;
       if (until !== undefined && clock.now().valueOf() > until) {
         return { ok: false, reason: LINK_REFUSAL.expired, locale };
       }
-      return { ok: true, subject: { list, email, locale, source } };
+      return { ok: true, subject: { email, locale, source }, madeAt: new Date(at) };
     },
+
+    /** The marks an address that left may be kept under, the current secret's first: a keyed hash, which names nobody. */
+    marksOf: (list: string, email: string): string[] =>
+      markKeys.map((key) =>
+        createHmac("sha256", key)
+          .update(JSON.stringify([list, email]))
+          .digest("hex"),
+      ),
   };
 }

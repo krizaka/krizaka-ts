@@ -22,7 +22,7 @@ describe.runIf(enabled)("opt-in: PostgreSQL", () => {
   });
 
   optInStoreContract("pg", async () => {
-    await pool.query(`TRUNCATE ${schema}.members, ${schema}.requests`);
+    await pool.query(`TRUNCATE ${schema}.members, ${schema}.departures, ${schema}.requests`);
     return dbOptInStore(() => pool.connect(), { schema });
   });
 
@@ -32,9 +32,30 @@ describe.runIf(enabled)("opt-in: PostgreSQL", () => {
     for (const client of open) client.release();
     for (const list of ["r1", "r2", "r3", "r4", "r5"]) {
       const rush = open.map((_, i) =>
-        store.join({ list, email: `p${i}@example.com`, locale: "fr", source: "home", consentedAt: new Date(0) }, 1),
+        store.join(
+          { list, email: `p${i}@example.com`, locale: "fr", source: "home", consentedAt: new Date(0) },
+          { max: 1, askedAt: new Date(0), marks: [] },
+        ),
       );
       expect((await Promise.all(rush)).filter((result) => result === JOINED.added)).toHaveLength(1);
     }
+  });
+
+  it("keeps the first date and source of a person who confirms again", async () => {
+    const store = dbOptInStore(() => pool.connect(), { schema });
+    const first = {
+      list: "again",
+      email: "ana@example.com",
+      locale: "fr",
+      source: "home",
+      consentedAt: new Date(0),
+    } as const;
+    const terms = { max: 9, askedAt: new Date(0), marks: [] };
+    await store.join(first, terms);
+    await store.join({ ...first, locale: "en", source: "linkedin", consentedAt: new Date(1) }, terms);
+    const { rows } = await pool.query(
+      `SELECT locale, source, consented_at FROM ${schema}.members WHERE list = 'again'`,
+    );
+    expect(rows).toEqual([{ locale: "en", source: "home", consented_at: new Date(0) }]);
   });
 });
