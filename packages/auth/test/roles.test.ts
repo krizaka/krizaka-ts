@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { can, createRoles, defineRoles, rolesMigration, type RolesQuery } from "../src";
+import { can, createRoles, defineRoles, type RolesDeps, rolesMigration, type RolesQuery } from "../src";
 import { serialQuery, transactionIn } from "./database";
 
 /** The model of a shop: three roles, the permissions each holds, who may hand which role to whom — data, never `if (role === …)`. */
@@ -34,6 +34,87 @@ describe("the permission table", () => {
   });
 });
 
+/** The roles of the shop over statements a test answers; the transaction runs the work on `transaction`'s statements. */
+const rolesOver = (query: RolesQuery, transaction: RolesQuery = query) =>
+  createRoles({
+    query,
+    transaction: (work) => work(transaction),
+    model: SHOP,
+    tokenPrefix: "ai",
+    tokenHash: () => "h",
+    inviteTtlHours: 1,
+  });
+const AT = new Date("2026-12-26T09:00:00Z");
+
+/** Accepting an invitation, over statements that record where they ran: the lock and the order of every change of role. */
+describe("accepting an invitation", () => {
+  const recorded = (invitation: { role: string; email: string } | null, current: string | null) => {
+    const outside: string[] = [];
+    const inside: string[] = [];
+    const tx: RolesQuery = async <T>(sql: string) => {
+      inside.push(sql);
+      if (sql.startsWith("UPDATE invitations"))
+        return (invitation ? [{ scope_id: "s", invited_by: "o", ...invitation }] : []) as T[];
+      if (sql.startsWith("SELECT role")) return (current ? [{ role: current }] : []) as T[];
+      return [] as T[];
+    };
+    const query: RolesQuery = async <T>(sql: string) => {
+      outside.push(sql);
+      return [] as T[];
+    };
+    return { roles: rolesOver(query, tx), inside, outside };
+  };
+  const camille = { id: "c", email: " Camille@Test.example " };
+
+  it("takes the invitation row, then the owner rows, then reads the role, all in one transaction", async () => {
+    const { roles, inside, outside } = recorded({ role: "staff", email: "camille@test.example" }, null);
+    expect(await roles.acceptInvitation("ai1.x", camille, AT)).toEqual({ scopeId: "s", role: "staff" });
+    expect(outside).toEqual([]);
+    expect(inside).toEqual([
+      expect.stringMatching(/^UPDATE invitations SET used_at = \$2 WHERE .*used_at IS NULL.* RETURNING /),
+      expect.stringMatching(/ORDER BY account_id FOR UPDATE$/),
+      expect.stringMatching(/^SELECT role FROM memberships /),
+      expect.stringMatching(/^INSERT INTO memberships /),
+    ]);
+  });
+
+  it("never demotes: a person already higher keeps their role, and nothing is written", async () => {
+    const { roles, inside } = recorded({ role: "staff", email: "camille@test.example" }, "owner");
+    expect(await roles.acceptInvitation("ai1.x", camille, AT)).toEqual({ scopeId: "s", role: "owner" });
+    expect(inside.filter((sql) => sql.startsWith("INSERT"))).toEqual([]);
+  });
+
+  it("a link already taken, revoked or expired is refused before any lock", async () => {
+    const { roles, inside } = recorded(null, null);
+    await expect(roles.acceptInvitation("ai1.x", camille, AT)).rejects.toMatchObject({ code: "INVITE_INVALID" });
+    expect(inside).toHaveLength(1);
+  });
+
+  it("another account is refused inside the transaction, so its rollback leaves the link good", async () => {
+    const { roles, inside, outside } = recorded({ role: "staff", email: "camille@test.example" }, null);
+    await expect(roles.acceptInvitation("ai1.x", { id: "x", email: "other@test.example" }, AT)).rejects.toMatchObject({
+      code: "INVITE_WRONG_ACCOUNT",
+    });
+    expect([outside.length, inside.length]).toEqual([0, 1]);
+  });
+
+  it("a revocation that finds the link taken first is refused, so the acceptance stands", async () => {
+    const seen: string[] = [];
+    const query: RolesQuery = async <T>(sql: string) => {
+      seen.push(sql);
+      if (sql.startsWith("SELECT role FROM memberships")) return [{ role: "owner" }] as T[];
+      if (sql.startsWith("SELECT role FROM invitations")) return [{ role: "staff" }] as T[];
+      return [] as T[]; // the conditional UPDATE: the invitation was used meanwhile
+    };
+    await expect(rolesOver(query).revokeInvitation("s", { id: "o" }, "i", AT)).rejects.toMatchObject({
+      code: "INVITE_INVALID",
+    });
+    expect(seen.at(-1)).toMatch(
+      /^UPDATE invitations SET used_at = \$2 WHERE id = \$1 AND used_at IS NULL RETURNING id$/,
+    );
+  });
+});
+
 /** The last owner, against an in-memory table that records every write: a refusal writes nothing. */
 describe("the last owner", () => {
   const memory = (members: Record<string, string>) => {
@@ -51,14 +132,7 @@ describe("the last owner", () => {
       const role = members[String(params[1])];
       return (role ? [{ role }] : []) as T[];
     };
-    const roles = createRoles({
-      query,
-      transaction: (work) => work(query),
-      model: SHOP,
-      tokenPrefix: "ai",
-      tokenHash: () => "h",
-      inviteTtlHours: 1,
-    });
+    const roles = rolesOver(query);
     return { roles, writes };
   };
   it("the last owner stays", async () => {
@@ -73,14 +147,7 @@ describe("the last owner", () => {
       seen.push(sql);
       return [{ role: "owner", account_id: "a" }] as T[];
     };
-    const roles = createRoles({
-      query,
-      transaction: (work) => work(query),
-      model: SHOP,
-      tokenPrefix: "ai",
-      tokenHash: () => "h",
-      inviteTtlHours: 1,
-    });
+    const roles = rolesOver(query);
     await expect(roles.remove("s", { id: "a" }, "a")).rejects.toMatchObject({ code: "LAST_OWNER" });
     expect(seen[0]).toMatch(/FOR UPDATE/);
     expect(seen[0]).toMatch(/ORDER BY account_id/);
@@ -92,19 +159,101 @@ const enabled = process.env.ORGANIZE_DB_IT === "1" && !!process.env.DATABASE_URL
 const NOW = new Date("2026-10-22T12:00:00Z");
 const hash = (t: string) => crypto.createHash("sha256").update(`i:${t}`).digest("hex");
 
+/** A point where a request stops until the test lets it go on. */
+function stop() {
+  const ends: { reach?: () => void; release?: () => void } = {};
+  const reached = new Promise<void>((resolve) => {
+    ends.reach = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    ends.release = resolve;
+  });
+  return { reached, released, reach: () => ends.reach?.(), release: () => ends.release?.() };
+}
+/**
+ * The statements of one connection and its transaction, run there too. With `holdAfter`, a statement that matches stops right after
+ * it ran (the first one only), until `hold.release()`.
+ */
+function onConnection(connection: pg.Client, holdAfter?: RegExp) {
+  const run: RolesQuery = async (sql, params) => (await connection.query(sql, params)).rows as never;
+  const hold = stop();
+  let holding = holdAfter;
+  const statement: RolesQuery = async (sql, params) => {
+    const rows = await run(sql, params);
+    if (holding?.test(sql)) {
+      holding = undefined;
+      hold.reach();
+      await hold.released;
+    }
+    return rows as never;
+  };
+  const rollback = () => run("ROLLBACK").catch(() => undefined); // the work's error is the one thrown
+  const transaction = async <T>(work: (q: RolesQuery) => Promise<T>): Promise<T> => {
+    await run("BEGIN");
+    const result = await work(statement).catch(async (error: unknown) => {
+      await rollback();
+      throw error;
+    });
+    await run("COMMIT");
+    return result;
+  };
+  return { run, statement, transaction, hold };
+}
+const later = (ms: number) => new Promise<"later">((resolve) => setTimeout(resolve, ms, "later"));
+
 describe.runIf(enabled)("roles on PostgreSQL", () => {
   const schemaName = `rol_${Math.random().toString(36).slice(2, 10)}`;
   let client: pg.Client;
   let query: RolesQuery;
+  const shopRoles = (run: RolesQuery, transaction: RolesDeps<string, string>["transaction"]) =>
+    createRoles({ query: run, transaction, model: SHOP, tokenPrefix: "ai", tokenHash: hash, inviteTtlHours: 72 });
+  type ShopRoles = ReturnType<typeof shopRoles>;
   const roles = () =>
-    createRoles({
-      query: (s, p) => query(s, p),
-      transaction: transactionIn(() => schemaName),
-      model: SHOP,
-      tokenPrefix: "ai",
-      tokenHash: hash,
-      inviteTtlHours: 72,
-    });
+    shopRoles(
+      (s, p) => query(s, p),
+      transactionIn(() => schemaName),
+    );
+
+  const opened: pg.Client[] = [];
+  /** One request of the product on a connection of its own, whose backend is known; see `onConnection` for `holdAfter`. */
+  const request = async (holdAfter?: RegExp) => {
+    const connection = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await connection.connect();
+    opened.push(connection);
+    await connection.query(`SET search_path TO ${schemaName}`);
+    const pid = (await connection.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+    const { run, statement, transaction, hold } = onConnection(connection, holdAfter);
+    return { pid, run, hold, roles: shopRoles(statement, transaction) };
+  };
+  type Request = Awaited<ReturnType<typeof request>>;
+  /** Whether the request of backend `pid` comes to wait on a lock another transaction holds, or ends first (bounded). */
+  const waitsOrEnds = async (pid: number, work: Promise<unknown>): Promise<"waits" | "ends"> => {
+    const ended = work.then(
+      () => "ends" as const,
+      () => "ends" as const,
+    );
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      const [row] = await query<{ waits: boolean }>("SELECT cardinality(pg_blocking_pids($1)) > 0 AS waits", [pid]);
+      if (row?.waits) return "waits";
+      if ((await Promise.race([ended, later(10)])) === "ends") return "ends";
+    }
+    throw new Error(`the request of backend ${pid} neither waited on a lock nor ended`);
+  };
+  /** `held` runs up to its first statement on the invitations and stops; `other` runs until it waits on a lock or ends; then `held` goes on. */
+  const interleaved = async <A, B>(
+    held: Request,
+    first: (r: ShopRoles) => Promise<A>,
+    other: Request,
+    second: (r: ShopRoles) => Promise<B>,
+  ) => {
+    const a = first(held.roles);
+    await Promise.race([held.hold.reached, a.catch(() => undefined)]);
+    const b = second(other.roles);
+    await waitsOrEnds(other.pid, b);
+    held.hold.release();
+    return Promise.allSettled([a, b]);
+  };
   const account = async (label = "a") => {
     const email = `${label}-${Math.random().toString(36).slice(2)}@test.example`;
     return {
@@ -127,6 +276,7 @@ describe.runIf(enabled)("roles on PostgreSQL", () => {
     await client.query(rolesMigration(SHOP.roles, { scopeTable: "shops" })); // twice: safe
   });
   afterAll(async () => {
+    await Promise.all(opened.map((c) => c.end()));
     await client.query(`DROP SCHEMA ${schemaName} CASCADE`);
     await client.end();
   });
@@ -218,5 +368,79 @@ describe.runIf(enabled)("roles on PostgreSQL", () => {
     expect(await roles().roleOf(owner.id, s)).toBeNull();
     await roles().remove(s, staff, staff.id); // anyone may leave
     expect((await roles().members(s)).map((m) => m.role)).toEqual(["owner"]);
+  });
+
+  /** A shop with its owner and an invitation as `staff` sent to a new person. */
+  const invited = async () => {
+    const s = await shop();
+    const [owner, person] = [await account("o"), await account("p")];
+    await roles().grant(s, owner.id, "owner", null, NOW);
+    const sent = await roles().invite(s, owner, { email: person.email, role: "staff" }, NOW);
+    return { s, owner, person, ...sent };
+  };
+
+  it("a person made owner while they accept an invitation as staff stays owner", async () => {
+    const { s, owner, person, token } = await invited();
+    // Another request makes the person owner: it holds the owner rows, as every change of role does, until it commits.
+    const other = await request();
+    await other.run("BEGIN");
+    await other.run(
+      "SELECT account_id FROM memberships WHERE scope_id = $1 AND role = 'owner' ORDER BY account_id FOR UPDATE",
+      [s],
+    );
+    await other.roles.grant(s, person.id, "owner", owner.id, NOW);
+    const accepting = await request();
+    const accepted = accepting.roles.acceptInvitation(token, person, NOW);
+    expect(await waitsOrEnds(accepting.pid, accepted)).toBe("waits");
+    await other.run("COMMIT");
+    expect(await accepted).toEqual({ scopeId: s, role: "owner" });
+    expect(await roles().roleOf(person.id, s)).toBe("owner");
+    expect((await roles().members(s)).map((m) => m.role)).toEqual(["owner", "owner"]);
+  });
+
+  it("an invitation revoked while it is accepted: the person is in with it used, or refused, never in with it revoked", async () => {
+    const { s, owner, person, token, invitation } = await invited();
+    const [accepted, revoked] = await interleaved(
+      await request(/invitations/),
+      (r) => r.acceptInvitation(token, person, NOW),
+      await request(),
+      (r) => r.revokeInvitation(s, owner, invitation.id, NOW),
+    );
+    expect(accepted).toEqual({ status: "fulfilled", value: { scopeId: s, role: "staff" } });
+    expect(revoked).toMatchObject({ status: "rejected", reason: { code: "INVITE_INVALID" } });
+    expect(await roles().roleOf(person.id, s)).toBe("staff");
+    // Revoked first: the link opens nothing.
+    const late = await account("late");
+    const closed = await roles().invite(s, owner, { email: late.email, role: "staff" }, NOW);
+    await roles().revokeInvitation(s, owner, closed.invitation.id, NOW);
+    await expect(roles().acceptInvitation(closed.token, late, NOW)).rejects.toMatchObject({ code: "INVITE_INVALID" });
+    expect(await roles().roleOf(late.id, s)).toBeNull();
+    expect(await roles().pendingInvitations(s, NOW)).toEqual([]);
+  });
+
+  it("when the write of the membership fails, the invitation can still be used", async () => {
+    const s = await shop();
+    const owner = await account("o");
+    await roles().grant(s, owner.id, "owner", null, NOW);
+    const email = `gone-${Math.random().toString(36).slice(2)}@test.example`;
+    const { token } = await roles().invite(s, owner, { email, role: "staff" }, NOW);
+    // No account behind the id (deleted meanwhile): the membership's foreign key refuses the write.
+    await expect(roles().acceptInvitation(token, { id: crypto.randomUUID(), email }, NOW)).rejects.toMatchObject({
+      code: "23503",
+    });
+    const [created] = await query<{ id: string }>("INSERT INTO accounts (email) VALUES ($1) RETURNING id", [email]);
+    const person = { id: created!.id, email };
+    expect(await roles().acceptInvitation(token, person, NOW)).toEqual({ scopeId: s, role: "staff" });
+    expect(await roles().roleOf(person.id, s)).toBe("staff");
+  });
+
+  it("the same link accepted twice at once: one succeeds, the other is refused", async () => {
+    const { s, owner, person, token } = await invited();
+    const accept = (r: ShopRoles) => r.acceptInvitation(token, person, NOW);
+    const [first, second] = await interleaved(await request(/invitations/), accept, await request(), accept);
+    expect(first).toEqual({ status: "fulfilled", value: { scopeId: s, role: "staff" } });
+    expect(second).toMatchObject({ status: "rejected", reason: { code: "INVITE_INVALID" } });
+    expect(await roles().roleOf(person.id, s)).toBe("staff");
+    expect(await roles().roleOf(owner.id, s)).toBe("owner");
   });
 });
