@@ -1,5 +1,12 @@
 # @krizaka/settings
 
+## 2.3.0
+
+### Patch Changes
+
+- @krizaka/db@2.3.0
+  - @krizaka/org@2.3.0
+
 ## 2.2.0
 
 ### Patch Changes
