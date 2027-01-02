@@ -53,7 +53,7 @@ the package.
 | `@krizaka/config/eslint/ui-warnings`                                              | `krizakaUiWarnings(options?)`: the same two debts as named plugin rules, as warnings — `krizaka/no-light-variant` (no `light:`: tokens do the theming) and `krizaka/no-raw-palette` (no `bg-zinc-900`, `text-violet-400`: a role; `allow` families). `krizaka-ratchet` counts them (`light`, `palette`), so a product adopts them now and brings the counts to 0. |
 | `@krizaka/config/eslint/stack`                                                    | `krizakaStack(options?)`: the three stack rules below (warnings). Also `STACK_RULES`.                                                                                                                                                                                                                                                                             |
 | `@krizaka/config/eslint/plugin`                                                   | `krizakaPlugin`: the `krizaka` plugin carrying every rule, for a hand-written config.                                                                                                                                                                                                                                                                             |
-| `@krizaka/config/dependency-cruiser`                                              | The shared dependency-cruiser config, generated from the covered-domains map: one `krizaka-first-<domain>` rule per domain (dates, i18n, query, icons, ui), `no-circular`, `not-to-unresolvable`, `not-to-dev-dep`. `.withOptions({ exemptFrom })` for a monorepo whose own packages are the facades.                                                             |
+| `@krizaka/config/dependency-cruiser`                                              | The shared dependency-cruiser config, generated from the covered-domains map: one `krizaka-first-<domain>` rule per domain (dates, i18n, query, icons, ui), `no-circular`, `not-to-unresolvable`, `not-to-dev-dep`. `.withOptions({ exemptFrom })` for a monorepo whose own packages are the facades, `.withOptions({ layers })` for the layers, see below.       |
 | `@krizaka/config/covered-domains` · `/covered-domains.json`                       | The covered-domains map (one data file) and its helpers: the message, the patterns, the Markdown table of « Use Krizaka first ».                                                                                                                                                                                                                                  |
 | `krizaka-known-violations` (bin) · `@krizaka/config/known-violations`             | The known violations of dependency-cruiser, which only shrink, see below.                                                                                                                                                                                                                                                                                         |
 | `krizaka-server-client-boundary` (bin) · `@krizaka/config/server-client-boundary` | Fails when a server-rendered module imports a function from a `"use client"` `@krizaka/*` module (React #441), see below.                                                                                                                                                                                                                                         |
@@ -187,6 +187,43 @@ to read the message (`err` prints the rule name only). Beside the domains, the p
 `no-circular`, `not-to-unresolvable` (declare the dependency, or fix the path; set `options.tsConfig` for path aliases)
 and `not-to-dev-dep` (tests, stories, scripts and tool configs may import devDependencies; a package that is also a `peerDependency` is installed by the consumer, so production code may import it). Run `depcruise` from the
 workspace that owns the `package.json`.
+
+#### The layers
+
+The standard ([architecture.md](https://github.com/krizaka/.github/blob/main/docs/standards/architecture.md), « The layers inside a
+repository ») says what a file may import. The preset holds it as soon as a repository says where its layers are; without `layers`,
+nothing changes.
+
+```js
+// .dependency-cruiser.cjs
+module.exports = require("@krizaka/config/dependency-cruiser").withOptions({
+  layers: {
+    persistence: ["^lib/.+/store[.]ts$"], // your own places: patterns of paths from the folder you run it in
+    adapters: { empty: "no messaging and no outside service yet" }, // a layer with no file says why
+    client: ["^components/client/"], // only what is sent to the browser, never a folder that mixes both
+  }, // domain, application, ports and entry: the usual names
+});
+// or, for a repository without layers: withOptions({ layers: { none: "a library of pure functions" } })
+```
+
+| Layer         | Usual place (a folder, a file, or the end of a file's name)           | Rule                                                              | Never imports                                                                   |
+| :------------ | :-------------------------------------------------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------ |
+| `domain`      | `domain`, `rules`                                                     | `layer-domain-is-pure`                                            | a framework, a database, an HTTP client, the environment, an adapter            |
+| `application` | `application`, `service(s)`                                           | `layer-application-uses-ports`                                    | an adapter, SQL, a web type                                                     |
+| `ports`       | `port(s)`                                                             | `layer-ports-know-no-adapter`                                     | an adapter                                                                      |
+| `persistence` | `persistence`, `store(s)`, `repository`, `repositories`, `db`         | `layer-persistence-knows-no-route`                                | a route                                                                         |
+| `adapters`    | `adapter(s)`, `messaging`                                             | `layer-adapter-knows-no-route`, `layer-adapter-inside-is-private` | a route, the inside of another adapter (`adapters/<name>/…`, its `index` apart) |
+| `entry`       | `page`, `layout`, `route`… of `app/`, `route(s)`, `controller`, `job` | `layer-entry-calls-the-application`                               | SQL, a persistence adapter                                                      |
+| `client`      | none: declare it                                                      | `layer-client-imports-no-server`                                  | SQL, `server-only`, the environment, the persistence (an `import type` is fine) |
+| `features`    | none: declare it, as the folder that holds them (`^src/features/`)    | `layer-feature-inside-is-private`                                 | the inside of another feature                                                   |
+
+- `persistence` is the part of the adapters that holds SQL: an entry may call another adapter, never this one.
+- **A place that matches no file fails** in `krizaka-known-violations`, which names the layer's rule and the place. `{ empty: "why" }` lets
+  it be empty; `{ path: [...], empty: "why" }` keeps watch on something deleted. `depcruise` alone says nothing of it.
+- Today's breaches are recorded as below. Nothing has to be repaired, moved or renamed to adopt the layers.
+- It reads imports: `process.env` and the global `fetch` are not imports. The ast-grep rules `no-env-in-domain` and
+  `no-db-in-service-or-rules` stay, for a repository that has not declared its layers.
+- A pattern holds at most 25 repetitions, none nested: dependency-cruiser refuses the others.
 
 #### Known violations (they only shrink)
 
