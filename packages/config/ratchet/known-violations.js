@@ -4,11 +4,16 @@
 //   - a violation that is not recorded is new: refused (`depcruise --ignore-known` refuses it as well);
 //   - a recorded violation that is gone is a gain: `update` removes it, `check` refuses to leave it recorded, so the
 //     file cannot hide a regression later;
+//   - a `layer-*` rule whose place matches no file guards nothing: refused, with its place, unless it is declared empty;
 //   - `update` never adds a line. `init` writes the file once, when it does not exist (the adoption pull request).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+/** @type {{ EMPTY_ON_PURPOSE: string, WATCHED_RULES: string[] }} */
+const { EMPTY_ON_PURPOSE, WATCHED_RULES } = createRequire(import.meta.url)("../dependency-cruiser.cjs");
 
 export const KNOWN_FILE = ".dependency-cruiser-known-violations.json";
 export const CONFIG_FILE = ".dependency-cruiser.cjs";
@@ -59,24 +64,52 @@ function resolveDepcruise(cwd) {
   throw new Error("dependency-cruiser is not installed here: add it to the devDependencies.");
 }
 
+/** @typedef {{ name: string, comment?: string, from: { path?: string, pathNot?: string } }} Rule */
+
 /**
- * Run dependency-cruiser without the known file and read every violation (the `baseline` report).
- * @param {{ cwd: string, config: string, targets: string[] }} options
- * @returns {Violation[]}
+ * The `layer-*` rules whose place matches no file of the run: dependency-cruiser says nothing of them, and they are always green.
+ * @param {Rule[]} rules
+ * @param {string[]} files
  */
-export function currentViolations({ cwd, config, targets }) {
+export const emptyLayers = (rules, files) =>
+  rules
+    .filter((rule) => WATCHED_RULES.includes(rule.name) && !rule.comment?.includes(EMPTY_ON_PURPOSE))
+    .filter((rule) => !files.some((file) => watches(rule, file)))
+    .map((rule) => `${rule.name}: ${rule.from.path} matches no file`);
+
+/** @param {Rule} rule @param {string} file */
+const watches = ({ from }, file) =>
+  new RegExp(from.path ?? "").test(file) && !(from.pathNot && new RegExp(from.pathNot).test(file));
+
+/**
+ * Run dependency-cruiser without the known file: every violation, and the layers that match nothing.
+ * @param {{ cwd: string, config: string, targets: string[] }} options
+ * @returns {{ violations: Violation[], empty: string[] }}
+ */
+function cruise({ cwd, config, targets }) {
   const bin = resolveDepcruise(cwd);
-  const run = spawnSync(process.execPath, [bin, ...targets, "--config", config, "--output-type", "baseline"], {
+  const run = spawnSync(process.execPath, [bin, ...targets, "--config", config, "--output-type", "json"], {
     cwd,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
   });
   try {
-    return JSON.parse(run.stdout);
+    const { modules, summary } = JSON.parse(run.stdout);
+    return {
+      // two places of one layer may hold the same file: it breaks the rule once
+      violations: [...new Map(summary.violations.map((/** @type {Violation} */ v) => [keyOf(v), v])).values()],
+      empty: emptyLayers(
+        summary.ruleSetUsed?.forbidden ?? [],
+        modules.map((/** @type {{ source: string }} */ module) => module.source),
+      ),
+    };
   } catch {
     throw new Error(`dependency-cruiser failed:\n${run.stderr || run.stdout}`);
   }
 }
+
+/** Every violation of a run without the known file. @param {{ cwd: string, config: string, targets: string[] }} options */
+export const currentViolations = (options) => cruise(options).violations;
 
 /** @param {string} file @returns {Violation[]} */
 const readKnown = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -94,7 +127,15 @@ export function runKnownViolations(
   { cwd = process.cwd(), config = CONFIG_FILE, known = KNOWN_FILE, targets },
 ) {
   const file = resolve(cwd, known);
-  const current = currentViolations({ cwd, config, targets });
+  const { violations: current, empty } = cruise({ cwd, config, targets });
+  if (empty.length > 0)
+    return {
+      code: 1,
+      lines: [
+        ...empty,
+        'A layer that matches nothing guards nothing: say where it is in `layers`, or why it is empty (`{ empty: "reason" }`).',
+      ],
+    };
   if (command === "init") {
     if (existsSync(file))
       return { code: 1, lines: [`${known} exists: the baseline is written once. Use "update" to lower it.`] };

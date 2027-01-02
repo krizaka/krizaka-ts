@@ -244,6 +244,273 @@ describe("@krizaka/config/dependency-cruiser", () => {
   });
 });
 
+describe("the layers of the standard", () => {
+  /** A module that imports each of these. */
+  const imports = (path: string, ...targets: string[]) =>
+    write(path, targets.map((target) => `require(${JSON.stringify(target)});`).join("\n") + "\nexports.x = 1;\n");
+  const NONE = { empty: "this fixture has none" };
+  const ALL_EMPTY = { domain: NONE, application: NONE, ports: NONE, persistence: NONE, adapters: NONE, entry: NONE };
+  const layers = (declared: unknown) =>
+    write(
+      ".dependency-cruiser.cjs",
+      `module.exports = require(${JSON.stringify(SHARED)}).withOptions({ layers: ${JSON.stringify(declared)} });\n`,
+    );
+  const layerViolations = () => violationsOf().filter(([, rule]) => rule?.startsWith("layer-"));
+  const check = () => runKnownViolations("check", { cwd: root, targets: ["app"] });
+
+  it("a repository that declares no layer gets none of these rules", () => {
+    expect(shared.forbidden.filter((rule) => rule.name.startsWith("layer-"))).toEqual([]);
+  });
+
+  it("a domain file that imports the database is refused", () => {
+    layers({});
+    for (const name of ["drizzle-orm", "react", "axios", "zod"]) pkg(name, "exports.x = 1;\n");
+    pkg("next", "", { exports: { "./server": "./server.js" } });
+    write("node_modules/next/server.js", "exports.x = 1;\n");
+    imports("app/env.js");
+    imports("app/domain/money.js", "zod");
+    imports("app/domain/price.js", "drizzle-orm", "next/server", "react", "axios", "node:http", "../env", "./money");
+    expect(layerViolations().sort()).toEqual(
+      ["app/env.js", "http", "node_modules/axios/index.js", "node_modules/drizzle-orm/index.js"]
+        .concat(["node_modules/next/server.js", "node_modules/react/index.js"])
+        .map((to) => ["app/domain/price.js", "layer-domain-is-pure", to]),
+    );
+  });
+
+  it("a service that imports an adapter, SQL or a web type is refused, and a port passes", () => {
+    layers({});
+    pkg("pg", "exports.x = 1;\n");
+    pkg("next", "exports.x = 1;\n");
+    imports("app/invoices/rules.js");
+    imports("app/invoices/ports.js", "./rules");
+    imports("app/invoices/store.js", "./ports", "pg");
+    imports("app/invoices/service.js", "./rules", "./ports", "./store", "pg", "next");
+    expect(layerViolations().sort()).toEqual([
+      ["app/invoices/service.js", "layer-application-uses-ports", "app/invoices/store.js"],
+      ["app/invoices/service.js", "layer-application-uses-ports", "node_modules/next/index.js"],
+      ["app/invoices/service.js", "layer-application-uses-ports", "node_modules/pg/index.js"],
+    ]);
+  });
+
+  it("a port that imports an adapter, and an adapter that imports a route, are refused", () => {
+    layers({});
+    imports("app/orders/route.js");
+    imports("app/orders/adapter.js", "./route");
+    imports("app/orders/store.js", "./route");
+    imports("app/orders/ports.js", "./adapter", "./store");
+    expect(layerViolations().sort()).toEqual([
+      ["app/orders/adapter.js", "layer-adapter-knows-no-route", "app/orders/route.js"],
+      ["app/orders/ports.js", "layer-ports-know-no-adapter", "app/orders/adapter.js"],
+      ["app/orders/ports.js", "layer-ports-know-no-adapter", "app/orders/store.js"],
+      ["app/orders/store.js", "layer-persistence-knows-no-route", "app/orders/route.js"],
+    ]);
+  });
+
+  it("the inside of another adapter or feature is refused, its index and one's own inside pass", () => {
+    layers({ adapters: ["^app/(adapters)/"], features: ["^app/features/"] });
+    for (const place of ["app/adapters", "app/features"]) {
+      imports(`${place}/mail/inside.js`);
+      imports(`${place}/mail/index.js`, "./inside");
+      imports(`${place}/stripe/index.js`, "../mail", "../mail/inside");
+    }
+    imports("app/adapters/flat.js", "./mail", "./mail/inside");
+    expect(layerViolations().sort()).toEqual([
+      ["app/adapters/flat.js", "layer-adapter-inside-is-private", "app/adapters/mail/inside.js"],
+      ["app/adapters/stripe/index.js", "layer-adapter-inside-is-private", "app/adapters/mail/inside.js"],
+      ["app/features/stripe/index.js", "layer-feature-inside-is-private", "app/features/mail/inside.js"],
+    ]);
+  });
+
+  it("with the usual names too, one's own inside passes and the inside of a neighbour is refused, persistence included", () => {
+    layers({ features: ["^(app/)?features"] });
+    imports("app/adapters/mail/client.js");
+    imports("app/adapters/mail/send.js", "./client");
+    imports("app/adapters/mail/index.js", "./client");
+    imports("app/stores/users/query.js");
+    imports("app/stores/users/rows.js", "./query", "../orders/query");
+    imports("app/stores/orders/query.js", "../../adapters/mail/client", "../../adapters/mail");
+    imports("app/adapters/stripe/pay.js", "../../stores/users/query");
+    imports("app/features/a/own.js");
+    imports("app/features/a/x.js", "./own");
+    imports("app/features/b/x.js", "../a/own");
+    expect(layerViolations().sort()).toEqual([
+      ["app/adapters/stripe/pay.js", "layer-adapter-inside-is-private", "app/stores/users/query.js"],
+      ["app/features/b/x.js", "layer-feature-inside-is-private", "app/features/a/own.js"],
+      ["app/stores/orders/query.js", "layer-adapter-inside-is-private", "app/adapters/mail/client.js"],
+    ]);
+  });
+
+  it("a page, a component and a table of addresses are not taken for a layer by their name", () => {
+    layers({});
+    for (const name of ["next", "react"]) pkg(name, "exports.x = 1;\n");
+    for (const page of ["app/services/page.js", "app/rules/page.js", "app/api/rules/route.js"])
+      imports(page, "next", "react");
+    write("app/components/terms-of-service.jsx", `require("react");\n`);
+    write("app/components/password-rules.jsx", `require("react");\n`);
+    write("app/components/store/card.jsx", `require("react");\n`);
+    write("app/shop/page.js", `require("../components/store/card.jsx");\n`);
+    imports("app/lib/routes.js");
+    imports("app/lib/adapters/mail.js", "../routes");
+    expect(layerViolations()).toEqual([]);
+  });
+
+  it("an adapter in a service's folder is seen, and so is a route named like a test folder or an action", () => {
+    layers({});
+    for (const name of ["pg", "redis", "@krizaka/ui"]) pkg(name, "exports.x = 1;\n");
+    imports("app/services/user-repository.js", "pg");
+    imports("app/services/users.js", "./user-repository");
+    imports("app/stories/page.js", "pg");
+    imports("app/orders/actions.js", "pg");
+    imports("app/orders/rules.js", "redis", "@krizaka/ui");
+    expect(layerViolations().sort()).toEqual([
+      ["app/orders/actions.js", "layer-entry-calls-the-application", "node_modules/pg/index.js"],
+      ["app/orders/rules.js", "layer-domain-is-pure", "node_modules/@krizaka/ui/index.js"],
+      ["app/orders/rules.js", "layer-domain-is-pure", "node_modules/redis/index.js"],
+      ["app/services/users.js", "layer-application-uses-ports", "app/services/user-repository.js"],
+      ["app/stories/page.js", "layer-entry-calls-the-application", "node_modules/pg/index.js"],
+    ]);
+  });
+
+  it("a store inside an adapter's folder may import that folder", () => {
+    layers({});
+    for (const folder of ["postgres", "persistence", "mail"]) imports(`app/adapters/${folder}/client.js`);
+    imports("app/adapters/postgres/store.js", "./client", "../mail/client");
+    imports("app/adapters/postgres/user-repository.js", "./client");
+    imports("app/adapters/persistence/orders.js", "./client");
+    expect(layerViolations()).toEqual([
+      ["app/adapters/postgres/store.js", "layer-adapter-inside-is-private", "app/adapters/mail/client.js"],
+    ]);
+  });
+
+  it("a file of the domain or of the ports stays one, whatever its name, for itself and for who imports it", () => {
+    layers({});
+    pkg("pg", "exports.x = 1;\n");
+    imports("app/adapters/mail.js");
+    imports("app/domain/store.js");
+    imports("app/domain/db.js", "pg");
+    imports("app/domain/index.js", "./store");
+    imports("app/ports/invoice-store.js");
+    imports("app/ports/user-repository.js", "../adapters/mail");
+    imports("app/ports/index.js", "./invoice-store");
+    imports("app/services/orders.js", "../ports/invoice-store", "../domain/store");
+    imports("app/orders/page.js", "../domain/store", "../services/orders");
+    expect(layerViolations().sort()).toEqual([
+      ["app/domain/db.js", "layer-domain-is-pure", "node_modules/pg/index.js"],
+      ["app/ports/user-repository.js", "layer-ports-know-no-adapter", "app/adapters/mail.js"],
+    ]);
+  });
+
+  it("a route outside Next.js is an entry by its folder or by the end of its name", () => {
+    layers({});
+    pkg("pg", "exports.x = 1;\n");
+    const routes = ["api/route", "orders.route", "route/a", "routes/b", "users.routes"].map((name) => `app/${name}.js`);
+    for (const route of routes) imports(route, "pg");
+    expect(layerViolations().sort()).toEqual(
+      routes.map((route) => [route, "layer-entry-calls-the-application", "node_modules/pg/index.js"]),
+    );
+  });
+
+  it("a place may be an alternation, each side with its last slash or without", () => {
+    layers({ adapters: ["^app/out/|^app/server/out"] });
+    imports("app/out/mail/client.js");
+    imports("app/out/sms/send.js", "../mail/client", "../../server/out/stripe/pay");
+    imports("app/server/out/stripe/pay.js");
+    imports("app/server/out/stripe/index.js", "./pay");
+    expect(layerViolations().sort()).toEqual([
+      ["app/out/sms/send.js", "layer-adapter-inside-is-private", "app/out/mail/client.js"],
+      ["app/out/sms/send.js", "layer-adapter-inside-is-private", "app/server/out/stripe/pay.js"],
+    ]);
+  });
+
+  it("two places of a layer that hold one file report it once, and a repository's own layer-* rule is left alone", () => {
+    pkg("pg", "exports.x = 1;\n");
+    imports("app/rules/price.js", "pg");
+    write(
+      ".dependency-cruiser.cjs",
+      `const preset = require(${JSON.stringify(SHARED)}).withOptions({ layers: ${JSON.stringify({ ...ALL_EMPTY, domain: ["^app/rules/", "price"] })} });
+       const own = { name: "layer-of-mine", severity: "error", from: { path: "^nowhere/" }, to: {} };
+       module.exports = { forbidden: [...preset.forbidden, own], options: preset.options };\n`,
+    );
+    expect(check().lines.filter((line) => line.includes("layer-"))).toEqual([
+      "new: layer-domain-is-pure: app/rules/price.js -> node_modules/pg/index.js",
+    ]);
+  });
+
+  it("a route with SQL is refused and a route with a service passes", () => {
+    layers({});
+    pkg("drizzle-orm", "exports.x = 1;\n");
+    imports("app/orders/store.js");
+    imports("app/orders/service.js");
+    imports("app/good/route.js", "../orders/service");
+    imports("app/bad/route.js", "drizzle-orm", "../orders/store");
+    expect(layerViolations().sort()).toEqual([
+      ["app/bad/route.js", "layer-entry-calls-the-application", "app/orders/store.js"],
+      ["app/bad/route.js", "layer-entry-calls-the-application", "node_modules/drizzle-orm/index.js"],
+    ]);
+  });
+
+  it("a client module that imports server code is refused", () => {
+    layers({ client: ["^app/components/"] });
+    pkg("server-only", "");
+    pkg("@krizaka/db", "exports.x = 1;\n");
+    imports("app/lib/orders/store.js");
+    imports("app/components/label.js");
+    imports("app/components/list.js", "server-only", "@krizaka/db", "../lib/orders/store", "./label");
+    expect(layerViolations().sort()).toEqual([
+      ["app/components/list.js", "layer-client-imports-no-server", "app/lib/orders/store.js"],
+      ["app/components/list.js", "layer-client-imports-no-server", "node_modules/@krizaka/db/index.js"],
+      ["app/components/list.js", "layer-client-imports-no-server", "node_modules/server-only/index.js"],
+    ]);
+  });
+
+  it("a layer that matches nothing fails", () => {
+    imports("app/rules/price.js");
+    layers({ ...ALL_EMPTY, domain: ["^app/rules/", "^app/gone/"] });
+    const checked = check();
+    expect(checked.code).toBe(1);
+    expect(checked.lines.slice(0, -1)).toEqual(["layer-domain-is-pure: ^app/gone/ matches no file"]);
+    layers({ ...ALL_EMPTY, domain: { path: ["^app/gone/"], empty: "deleted in 2026, it may not come back" } });
+    expect(check().code).toBe(0);
+    layers({ features: ["^app/features/"] });
+    expect(check().lines.map((line) => line.split(":")[0])).toEqual([
+      "layer-application-uses-ports",
+      "layer-ports-know-no-adapter",
+      "layer-persistence-knows-no-route",
+      "layer-adapter-knows-no-route",
+      "layer-entry-calls-the-application",
+      "layer-feature-inside-is-private",
+      "A layer that matches nothing guards nothing",
+    ]);
+  });
+
+  it("a repository without layers says why, and a layer that does not exist is refused", () => {
+    layers({ none: "a library of pure functions" });
+    imports("app/a.js");
+    expect(check().code).toBe(0);
+    const { withOptions } = shared as unknown as { withOptions: (o: unknown) => unknown };
+    expect(() => withOptions({ layers: { none: "" } })).toThrow("the reason");
+    expect(() => withOptions({ layers: { domian: [] } })).toThrow("Unknown layer domian");
+    expect(() => withOptions({ layers: { domain: [] } })).toThrow("Layer domain has no place");
+    expect(() => withOptions({ layers: { client: { empty: "no browser" } } })).not.toThrow();
+  });
+
+  it("the recorded breaches only shrink", () => {
+    layers({ ...ALL_EMPTY, domain: ["^app/rules/"] });
+    pkg("pg", "exports.x = 1;\n");
+    imports("app/rules/old.js", "pg");
+    const run = (command: "init" | "update") => runKnownViolations(command, { cwd: root, targets: ["app"] });
+    expect(run("init").code).toBe(0);
+    expect(check().code).toBe(0);
+    imports("app/rules/new.js", "pg");
+    expect(check().lines.join("\n")).toContain("new: layer-domain-is-pure: app/rules/new.js");
+    imports("app/rules/new.js");
+    imports("app/rules/old.js");
+    expect(check().lines.join("\n")).toContain("fixed but still recorded: layer-domain-is-pure: app/rules/old.js");
+    expect(run("update").code).toBe(0);
+    expect(check().code).toBe(0);
+  });
+});
+
 describe("the known violations only shrink", () => {
   const known = () =>
     JSON.parse(readFileSync(join(root, ".dependency-cruiser-known-violations.json"), "utf8")) as { from: string }[];
