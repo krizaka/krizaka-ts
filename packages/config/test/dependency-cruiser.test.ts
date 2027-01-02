@@ -371,6 +371,57 @@ describe("the layers of the standard", () => {
     ]);
   });
 
+  it("a store inside an adapter's folder may import that folder", () => {
+    layers({});
+    for (const folder of ["postgres", "persistence", "mail"]) imports(`app/adapters/${folder}/client.js`);
+    imports("app/adapters/postgres/store.js", "./client", "../mail/client");
+    imports("app/adapters/postgres/user-repository.js", "./client");
+    imports("app/adapters/persistence/orders.js", "./client");
+    expect(layerViolations()).toEqual([
+      ["app/adapters/postgres/store.js", "layer-adapter-inside-is-private", "app/adapters/mail/client.js"],
+    ]);
+  });
+
+  it("a file of the domain or of the ports stays one, whatever its name, for itself and for who imports it", () => {
+    layers({});
+    pkg("pg", "exports.x = 1;\n");
+    imports("app/adapters/mail.js");
+    imports("app/domain/store.js");
+    imports("app/domain/db.js", "pg");
+    imports("app/domain/index.js", "./store");
+    imports("app/ports/invoice-store.js");
+    imports("app/ports/user-repository.js", "../adapters/mail");
+    imports("app/ports/index.js", "./invoice-store");
+    imports("app/services/orders.js", "../ports/invoice-store", "../domain/store");
+    imports("app/orders/page.js", "../domain/store", "../services/orders");
+    expect(layerViolations().sort()).toEqual([
+      ["app/domain/db.js", "layer-domain-is-pure", "node_modules/pg/index.js"],
+      ["app/ports/user-repository.js", "layer-ports-know-no-adapter", "app/adapters/mail.js"],
+    ]);
+  });
+
+  it("a route outside Next.js is an entry by its folder or by the end of its name", () => {
+    layers({});
+    pkg("pg", "exports.x = 1;\n");
+    const routes = ["api/route", "orders.route", "route/a", "routes/b", "users.routes"].map((name) => `app/${name}.js`);
+    for (const route of routes) imports(route, "pg");
+    expect(layerViolations().sort()).toEqual(
+      routes.map((route) => [route, "layer-entry-calls-the-application", "node_modules/pg/index.js"]),
+    );
+  });
+
+  it("a place may be an alternation, each side with its last slash or without", () => {
+    layers({ adapters: ["^app/out/|^app/server/out"] });
+    imports("app/out/mail/client.js");
+    imports("app/out/sms/send.js", "../mail/client", "../../server/out/stripe/pay");
+    imports("app/server/out/stripe/pay.js");
+    imports("app/server/out/stripe/index.js", "./pay");
+    expect(layerViolations().sort()).toEqual([
+      ["app/out/sms/send.js", "layer-adapter-inside-is-private", "app/out/mail/client.js"],
+      ["app/out/sms/send.js", "layer-adapter-inside-is-private", "app/server/out/stripe/pay.js"],
+    ]);
+  });
+
   it("two places of a layer that hold one file report it once, and a repository's own layer-* rule is left alone", () => {
     pkg("pg", "exports.x = 1;\n");
     imports("app/rules/price.js", "pg");

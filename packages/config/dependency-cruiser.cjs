@@ -69,11 +69,12 @@ const USUAL_NAMES = {
   persistence: "persistence|stores?|repository|repositories|db",
   adapters: "adapters?|messaging",
 };
-/** Where the five layers of the standard are, by the usual names of the family. `persistence` is the part of the adapters that holds SQL. */
+const ENTRIES = "routes?|controllers?|jobs?";
+/** Where the five layers of the standard are, by the usual names of the family. `persistence` is the part of the adapters that holds SQL. A lone `routes.ts` is a table of addresses, no entry. */
 const USUAL_PLACES = {
   ...Object.fromEntries(Object.entries(USUAL_NAMES).map(([layer, names]) => [layer, [named(names)]])),
   entry: [
-    `^(?:${NEXT_ENTRY}|(?:src/|)(?:middleware|proxy)[.]|(?:.*/|)(?:(?:routes|controllers?|jobs?)/|(?:[^/]*[.-]|)(?:controller|job)[.][cm]?[jt]s$))`,
+    `^(?:${NEXT_ENTRY}|(?:src/|)(?:middleware|proxy)[.]|(?:.*/|)(?:(?:${ENTRIES})/|(?:[^/]*[.-](?:${ENTRIES})|route|controllers?|jobs?)[.][cm]?[jt]s$))`,
   ],
 };
 /** The two boundaries a path's name cannot tell: they are held where a repository declares them. */
@@ -120,7 +121,7 @@ const TOKEN = /\\.|\(\?<\w+>|\((?!\?)/g;
 const uncaptured = (place) => place.replace(TOKEN, (token) => (token.startsWith("(") ? "(?:" : token));
 
 /** A declared place as the folder it names, with or without its last slash. @param {string} place */
-const folderOf = (place) => `(?:${uncaptured(place).replace(/\/$/, "")})/`;
+const folderOf = (place) => `(?:${uncaptured(place)})(?:(?<=/)|/)`;
 
 /** What lies inside the folders a folder holds (`adapters/<name>/…`), their index apart: that is the way in. @param {string} folder */
 const insideOf = (folder) => `${folder}[^/]+/(?!index[.])`;
@@ -141,14 +142,18 @@ function layerRules(layers) {
   /** @param {LayerName} layer @param {string} comment */
   const explain = (layer, comment) =>
     places[layer].empty ? `${comment} ${EMPTY_ON_PURPOSE}${places[layer].empty}` : comment;
-  /** An adapter or an entry keeps its name inside a service's folder: the file is that first. */
-  const outer = [NODE_MODULES, DEV_FILES, ...adapters];
-  const notFrom = { domain: outer, application: outer, ports: outer, entry: [NODE_MODULES, TEST_FILES] };
+  const notFrom = {
+    // an adapter keeps its name inside a service's folder: the file is that first
+    application: [NODE_MODULES, DEV_FILES, ...adapters],
+    entry: [NODE_MODULES, TEST_FILES],
+  };
+  /** A file of the domain or of the ports is no adapter, whatever its name (`ports/invoice-store.ts`). */
+  const core = [...places.domain.folders, ...places.ports.folders];
   /**
    * @param {string} name
    * @param {LayerName} layer
    * @param {string} comment
-   * @param {{ path: string[], dependencyTypesNot?: string[] }} to
+   * @param {{ path: string[], pathNot?: string[], dependencyTypesNot?: string[] }} to
    */
   const rule = (name, layer, comment, to) =>
     places[layer].path.map((path) => ({
@@ -182,19 +187,19 @@ function layerRules(layers) {
       "layer-domain-is-pure",
       "domain",
       "The domain imports itself, the language and value types: no framework, no database, no HTTP, no environment. Pass the value in, or move the call to an adapter behind a port.",
-      { path: [...DATABASE, ...WEB, UI, ...HTTP, ...ENVIRONMENT, ...adapters] },
+      { path: [...DATABASE, ...WEB, UI, ...HTTP, ...ENVIRONMENT, ...adapters], pathNot: core },
     ),
     ...rule(
       "layer-application-uses-ports",
       "application",
       "A service imports the domain and the ports: no adapter, no SQL, no web type. Declare what it needs as a port, and let an adapter implement it.",
-      { path: [...DATABASE, ...WEB, ...adapters] },
+      { path: [...DATABASE, ...WEB, ...adapters], pathNot: core },
     ),
     ...rule(
       "layer-ports-know-no-adapter",
       "ports",
       "A port says what the application needs; it never imports the adapter that answers.",
-      { path: adapters },
+      { path: adapters, pathNot: core },
     ),
     ...rule(
       "layer-persistence-knows-no-route",
@@ -206,25 +211,29 @@ function layerRules(layers) {
       path: places.entry.path,
     }),
     ...insideIsPrivate("layer-adapter-inside-is-private", "adapters", ADAPTER_INSIDE, places.persistence.folders),
-    // the persistence is one adapter: its own folders may know each other
+    // the persistence is one adapter: its own folders may know each other; what lies in an adapter's folder is held above
     ...places.persistence.path.map((path) => ({
       name: "layer-adapter-inside-is-private",
       severity: "error",
       comment: explain("persistence", ADAPTER_INSIDE),
-      from: { path, pathNot: [NODE_MODULES, DEV_FILES] },
+      from: { path, pathNot: [NODE_MODULES, DEV_FILES, ...places.adapters.folders] },
       to: { path: places.adapters.folders.map(insideOf) },
     })),
     ...rule(
       "layer-entry-calls-the-application",
       "entry",
       "A route, a page or a job calls the application: no SQL and no persistence adapter. Move the query to a store behind a port, and call the service.",
-      { path: [...SQL, ...places.persistence.path] },
+      { path: [...SQL, ...places.persistence.path], pathNot: core },
     ),
     ...rule(
       "layer-client-imports-no-server",
       "client",
       "A client module never imports server code: it would be sent to the browser, or break the build. Fetch the data on the server and pass it as props.",
-      { path: [...DATABASE, ...ENVIRONMENT, ...places.persistence.path], dependencyTypesNot: ["type-only"] },
+      {
+        path: [...DATABASE, ...ENVIRONMENT, ...places.persistence.path],
+        pathNot: core,
+        dependencyTypesNot: ["type-only"],
+      },
     ),
     ...insideIsPrivate(
       "layer-feature-inside-is-private",
